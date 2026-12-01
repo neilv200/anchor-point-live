@@ -7,8 +7,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live leaderboard · Anchored In Archery</title>
 <meta name="description" content="Live tournament scores from Anchored In Archery.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
 <style>
 :root{--bg:#F6F4EF;--card:#FFFFFF;--ink:#16181D;--quiet:#5A5D64;--line:#E4DED2;--gold:#D4A017;--silver:#8E979F;--bronze:#B4703A;--accent:#1F5FAE;--warn:#B45309}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0F1114;--card:#1A1D22;--ink:#F2F2EF;--quiet:#A6AAB2;--line:#2C3037;--accent:#6EA8FF;--warn:#F2B35C}}
@@ -17,18 +15,18 @@
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif}
 .wrap{max-width:1600px;margin:0 auto;padding:20px 16px 40px}
 header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px}
-h1{margin:0;font-family:Oswald,sans-serif;font-weight:700;font-size:clamp(28px,4vw,64px);line-height:1;letter-spacing:.5px;text-transform:uppercase}
+h1{margin:0;font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font-weight:700;font-size:clamp(28px,4vw,64px);line-height:1;letter-spacing:.5px;text-transform:uppercase}
 .sub{color:var(--quiet);font-size:clamp(14px,1.4vw,22px);margin-top:6px}
 .live{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:clamp(13px,1.2vw,20px);color:var(--quiet)}
 .right{display:flex;align-items:center;gap:18px;flex-wrap:wrap;justify-content:flex-end}
-.clock{font-family:Oswald,sans-serif;font-weight:600;font-size:clamp(15px,1.5vw,26px);font-variant-numeric:tabular-nums;white-space:nowrap}
+.clock{font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font-weight:600;font-size:clamp(15px,1.5vw,26px);font-variant-numeric:tabular-nums;white-space:nowrap}
 .glass .clock{font-weight:700;font-size:clamp(18px,1.9vw,36px);color:#111;border-left:3px solid #111;padding-left:18px}
 .dot{width:12px;height:12px;border-radius:50%;background:#2E9E5B;animation:p 1.6s ease-in-out infinite}
 .final .dot{background:var(--gold);animation:none}
 @keyframes p{50%{opacity:.35}}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
 .div{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
-.div h2{margin:0 0 8px;font-family:Oswald,sans-serif;font-weight:600;letter-spacing:1px;text-transform:uppercase;font-size:clamp(18px,1.8vw,30px)}
+.div h2{margin:0 0 8px;font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font-weight:600;letter-spacing:1px;text-transform:uppercase;font-size:clamp(18px,1.8vw,30px)}
 table{width:100%;border-collapse:collapse;font-size:clamp(15px,1.5vw,26px)}
 th{text-align:left;font-size:.6em;letter-spacing:1px;text-transform:uppercase;color:var(--quiet);font-weight:700;padding:4px 6px}
 td{padding:8px 6px;border-top:1px solid var(--line);vertical-align:middle}
@@ -37,7 +35,7 @@ td{padding:8px 6px;border-top:1px solid var(--line);vertical-align:middle}
 .p1{background:var(--gold);color:#1b1b1b}.p2{background:var(--silver);color:#fff}.p3{background:var(--bronze);color:#fff}
 .name{font-weight:700}
 .meta{color:var(--quiet);font-size:.62em;font-weight:500}
-.score{font-family:Oswald,sans-serif;font-weight:700;font-size:1.25em}
+.score{font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font-weight:700;font-size:1.25em}
 .tie{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;font-size:.55em;font-weight:700;color:var(--warn);border:1px solid var(--warn)}
 .msg{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;font-size:18px;color:var(--quiet)}
 footer{margin-top:22px;color:var(--quiet);font-size:clamp(12px,1vw,16px);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
@@ -57,7 +55,7 @@ table.tri td.xx,table.tri th.xx{border-left:2px solid var(--line);text-align:cen
 table.tri tr.mr td{padding-top:14px;padding-bottom:10px}
 .ends .lab{color:var(--quiet);font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-right:.3em;align-self:center}
 .ebox{min-width:2.4em;text-align:center;border:1px solid var(--line);border-radius:.4em;padding:.12em .2em;line-height:1.15;font-variant-numeric:tabular-nums}
-.ebox b{display:block;font-family:Oswald,sans-serif;font-size:1.15em}
+.ebox b{display:block;font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font-size:1.15em}
 .ebox i{display:block;font-style:normal;color:var(--quiet);font-size:.78em}
 .ebox.todo{opacity:.35}.ebox.drop{opacity:.5}.ebox.drop b{text-decoration:line-through}
 tr.er .ends+.ends{margin-top:.35em}.ebox.now{border-color:var(--gold)}
@@ -70,8 +68,8 @@ tr.er .ends+.ends{margin-top:.35em}.ebox.now{border-color:var(--gold)}
 .sheet{box-sizing:border-box;width:100%;height:5.1in;padding:.18in .22in;margin-bottom:.12in;background:#fff;color:#000;border:1.5px solid #000;display:flex;flex-direction:column;gap:.07in;font-family:Inter,system-ui,sans-serif;break-inside:avoid}
 .sh-top{display:flex;align-items:center;gap:.15in}
 .sh-logos{display:flex;flex-direction:column;gap:2px;align-items:flex-start}.sh-logos img{height:.3in;width:auto;display:block}
-.sh-ev{flex:1;display:flex;flex-direction:column}.sh-ev b{font-family:Oswald,sans-serif;font-size:17pt;line-height:1.05;text-transform:uppercase}.sh-ev span{font-size:9pt}
-.sh-bale{border:2px solid #000;border-radius:6px;padding:2px 12px;text-align:center}.sh-bale span{display:block;font-size:7pt;text-transform:uppercase;letter-spacing:.08em}.sh-bale b{font-family:Oswald,sans-serif;font-size:20pt;line-height:1}
+.sh-ev{flex:1;display:flex;flex-direction:column}.sh-ev b{font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font-size:17pt;line-height:1.05;text-transform:uppercase}.sh-ev span{font-size:9pt}
+.sh-bale{border:2px solid #000;border-radius:6px;padding:2px 12px;text-align:center}.sh-bale span{display:block;font-size:7pt;text-transform:uppercase;letter-spacing:.08em}.sh-bale b{font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font-size:20pt;line-height:1}
 .sh-who{display:grid;grid-template-columns:2fr 1fr 1.3fr;gap:.1in}
 .sh-who div{border-bottom:1.5px solid #000;padding-bottom:1px}.sh-who span{display:block;font-size:6.5pt;text-transform:uppercase;letter-spacing:.08em;color:#333}.sh-who b{font-size:13pt;min-height:16pt;display:block}
 .sh-grid{flex:1;width:100%;border-collapse:collapse;table-layout:fixed;font-size:9pt}
@@ -120,7 +118,7 @@ tr.er .ends+.ends{margin-top:.35em}.ebox.now{border-color:var(--gold)}
 .glass .place{width:2em;height:2em;font-size:.95em;font-weight:900;background:#111;color:#fff}
 .glass .place.p1{background:#FFC400;color:#111}.glass .place.p2{background:#8E979F;color:#fff}.glass .place.p3{background:#C0651F;color:#fff}
 .glass table.tri th.sg,.glass table.tri td.sg{min-width:0;padding-left:.45em;padding-right:.45em;border-left:3px solid rgba(17,17,17,.6)}
-.glass table.tri td.sg{font-family:Oswald,sans-serif;font-weight:700;font-size:1.15em}
+.glass table.tri td.sg{font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font-weight:700;font-size:1.15em}
 .glass table.tri td.sg:nth-of-type(3){color:#0B4FC4}.glass table.tri td.sg:nth-of-type(4){color:#C81E12}.glass table.tri td.sg:nth-of-type(5){color:#111}
 .glass table.tri td.sg.cur{background:rgba(255,212,0,.38)}
 .glass table.tri th.tt{background:#111;color:#FFD400;border-left:4px solid #111}
