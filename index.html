@@ -27,6 +27,19 @@ h1{margin:0;font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font
 .final .dot{background:var(--gold);animation:none}
 @keyframes p{50%{opacity:.35}}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
+.po{margin:0 auto 18px;display:grid;gap:16px}
+.po section{background:#16181D;color:#fff;border-radius:18px;padding:16px 18px;border:2px solid var(--gold)}
+.po h2{margin:0 0 10px;font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font-weight:600;letter-spacing:1px;text-transform:uppercase;font-size:clamp(18px,1.8vw,30px);color:var(--gold)}
+.po h2 small{color:#cfd3da;font-size:.6em;letter-spacing:.5px;margin-left:.6em;text-transform:none;font-family:Inter,system-ui,sans-serif;font-weight:600}
+.po .m{display:grid;grid-template-columns:7.5em 1fr auto;gap:4px 14px;align-items:center;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.05);margin-top:8px;font-size:clamp(15px,1.5vw,26px)}
+.po .m.now{background:rgba(212,160,23,.18);outline:2px solid var(--gold)}
+.po .m .lb{grid-row:span 2;font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--gold);line-height:1.15}
+.po .m .lb i{display:block;font-style:normal;font-size:.62em;color:#fff;opacity:.85}
+.po .m .nm{font-weight:700}.po .m .nm s{text-decoration:none;opacity:.6;font-weight:600;font-size:.75em;margin-left:.4em}
+.po .m .sc{font-weight:800;font-variant-numeric:tabular-nums;text-align:right;min-width:2.2em}
+.po .m .win{color:var(--gold)}.po .m .tbd{opacity:.55;font-weight:600}
+.po .pl{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:10px;font-size:clamp(15px,1.5vw,26px)}
+.po .pl b{color:var(--gold)}
 .div{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
 .div h2{margin:0 0 8px;font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font-weight:600;letter-spacing:1px;text-transform:uppercase;font-size:clamp(18px,1.8vw,30px)}
 table{width:100%;border-collapse:collapse;font-size:clamp(15px,1.5vw,26px)}
@@ -191,6 +204,7 @@ html.branded body.glass header{border-bottom:0;box-shadow:inset 0 -4px 0 var(--b
     <div class="right"><div class="live" id="live" aria-live="polite"></div><div class="clock" id="clock" aria-label="Time of day"></div></div>
   </header>
   <div id="clip"><div id="mover">
+  <div id="po" class="po"></div>
   <main id="board"><div class="msg">Loading scores…</div></main>
   <footer><span>Scored live with Anchored In Archery ©</span><span id="updated"></span></footer>
   </div></div>
@@ -436,6 +450,60 @@ function draw(d) {
   }
   $("updated").textContent = d.updated_at ? `Last score ${new Date(d.updated_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "";
 }
+
+// Shoot-up playoffs (the director scores them in the app; migration 20261219000023). Same rules as the app's poMatch.
+const poV = (p, k) => { const a = (p.vals || []).find((v) => v.k === k); return a ? +a.v || 0 : 0; };
+const poTot = (p, arr) => ({ s: (arr || []).reduce((s, k) => s + poV(p, k), 0) });
+function poTurn(la, lb, base, lim, per) { la -= base; lb -= base; lim -= base; if (la < lim && (la % per !== 0 || la <= lb)) return "a"; if (lb < lim) return "b"; return null; }
+function poMatch(p, k) {
+  const n = p.seeds.length, m = p.m[k], b = n - 2 - k; let a = n - 1; if (k > 0) a = poMatch(p, k - 1).w;
+  const per = p.per, R = p.ends * per, X = p.tie === "end" ? per : 0, ea = m.ea || [], eb = m.eb || [];
+  const st = { k, a, b, A: poTot(p, ea), B: poTot(p, eb), na: ea.length, nb: eb.length, phase: "wait", w: null, lose: null, how: "" };
+  if (a == null) return st;
+  const fin = (side) => { st.w = side === "a" ? a : b; st.lose = side === "a" ? b : a; st.phase = "done"; return st; };
+  if (m.wo) return fin(m.wo);
+  if (ea.length < R || eb.length < R) { st.phase = "reg"; return st; }
+  const A0 = poTot(p, ea.slice(0, R)).s, B0 = poTot(p, eb.slice(0, R)).s; if (A0 !== B0) return fin(A0 > B0 ? "a" : "b");
+  if (X) { if (ea.length < R + X || eb.length < R + X) { st.phase = "extra"; return st; }
+    const A1 = poTot(p, ea.slice(R, R + X)).s, B1 = poTot(p, eb.slice(R, R + X)).s; if (A1 !== B1) { st.how = "extra end"; return fin(A1 > B1 ? "a" : "b"); } }
+  if (m.ta == null || m.tb == null) { st.phase = "one"; return st; }
+  const ta = poV(p, m.ta), tb = poV(p, m.tb); if (ta !== tb) { st.how = "shoot-off arrow"; return fin(ta > tb ? "a" : "b"); }
+  if (m.closer) { st.how = "closest to center"; return fin(m.closer); }
+  st.phase = "closer"; return st;
+}
+const poOrd = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+function drawPO(list) {
+  const el = document.getElementById("po"); list = (Array.isArray(list) ? list : []).filter((r) => r && r.data && Array.isArray(r.data.seeds) && r.data.seeds.length > 1);
+  if (!list.length) { el.innerHTML = ""; return; }
+  el.innerHTML = list.map((r) => {
+    const p = r.data, n = p.seeds.length, ms = p.m.map((_, k) => poMatch(p, k)), cur = ms.find((s) => s.phase !== "done" && s.a != null);
+    const pl = []; ms.forEach((s, k) => { if (s.lose != null) pl.push([n - k, s.lose]); }); const f = ms[ms.length - 1]; if (f && f.w != null) pl.push([1, f.w]); pl.sort((x, y) => x[0] - y[0]);
+    const nm = (s, side) => { const i = side === "a" ? s.a : s.b; if (i == null) return `<span class="nm tbd">Winner of match ${s.k}</span><span></span>`;
+      const won = s.w === i; return `<span class="nm ${won ? "win" : ""}">${won ? "✓ " : ""}${esc(p.seeds[i].name)}<s>#${i + 1}</s></span><span class="sc ${won ? "win" : ""}">${(side === "a" ? s.na : s.nb) ? (side === "a" ? s.A : s.B).s : "–"}</span>`; };
+    return `<section><h2>${esc(r.grp)} · Shoot-up<small>Top ${n} · ${p.ends} end${p.ends === 1 ? "" : "s"} of ${p.per}</small></h2>
+      ${!cur && pl.length === n ? `<div class="pl">${pl.map(([pc, i]) => `<span>${pc <= 3 ? `<b>${poOrd(pc)}</b>` : poOrd(pc)} ${esc(p.seeds[i].name)}</span>`).join("")}</div>` : ""}
+      ${ms.slice().reverse().map((s) => `<div class="m ${cur && cur.k === s.k ? "now" : ""}"><span class="lb">${s.k === n - 2 ? "🏆 Final" : "Match " + (s.k + 1)}${cur && cur.k === s.k ? "<i>Shooting now</i>" : s.how ? `<i>${esc(s.how)}</i>` : ""}</span>${nm(s, "a")}${nm(s, "b")}</div>`).join("")}</section>`;
+  }).join("");
+}
+// ?t=trifecta-demo: a sample Open Money shoot-up that plays out one arrow every 10 seconds.
+function poDemo(d) {
+  const om = rank(d.archers.filter((a) => a.division === "Open Money Class")).slice(0, 5); if (om.length < 5) return [];
+  const vals = [{ k: "X", v: 10 }, { k: "10", v: 10 }, { k: "9", v: 9 }, { k: "8", v: 8 }, { k: "M", v: 0 }];
+  const p = { v: 1, ends: 1, per: 3, tie: "closest", vals, seeds: om.map((a) => ({ name: a.name, total: a.total, x: a.x })), m: [0, 1, 2, 3].map(() => ({ ea: [], eb: [], ta: null, tb: null, closer: null, log: [] })) };
+  let steps = Math.floor(Date.now() / 10000) % 32, s = 5;
+  const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  for (let k = 0; k < 4 && steps > 0; k++) while (steps > 0) { const st = poMatch(p, k); if (st.phase === "done") break;
+    const m = p.m[k], key = ["X", "10", "10", "9", "9", "8"][Math.floor(rnd() * 6)];
+    if (st.phase === "one") { if (m.ta == null) m.ta = key; else m.tb = key; } else if (st.phase === "closer") m.closer = rnd() < .5 ? "a" : "b";
+    else { const t = poTurn(m.ea.length, m.eb.length, 0, 3, 3); m["e" + t].push(key); } steps--; }
+  return [{ grp: "Open Money Class", data: p }];
+}
+async function loadPO(d) {
+  if (slug === "trifecta-demo") return drawPO(poDemo(d));
+  if (!slug) return drawPO([]);
+  try { const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/t_playoffs_board`, { method: "POST", headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_slug: slug }) });
+    drawPO(r.ok ? await r.json() : []); } catch (e) { /* keep the last ladder on screen */ }
+}
 async function load() {
   if (leagueSlug) {
     if (leagueSlug === "trifecta-league-demo") { drawLeague(leagueDemo()); if (!document.querySelector("#title .demo")) document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); return; }
@@ -446,7 +514,7 @@ async function load() {
     } catch (e) { document.getElementById("live").textContent = "Reconnecting…"; }
     return;
   }
-  if (slug === "trifecta-demo") { draw(trifectaDemo()); document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); return; }
+  if (slug === "trifecta-demo") { const d = trifectaDemo(); draw(d); loadPO(d); document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); return; }
   if (slug === "demo") { draw(demoData()); document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); return; }
   if (host) {
     try {
@@ -470,7 +538,7 @@ async function load() {
       body: JSON.stringify({ p_slug: slug }),
     });
     const d = await r.json();
-    if (d && d.ok) draw(d);
+    if (d && d.ok) { draw(d); if (q.get("sheets") !== "1") loadPO(d); }
     else document.getElementById("board").innerHTML = `<div class="msg">This leaderboard isn't up yet. It appears when the director opens scoring.</div>`;
   } catch (e) {
     document.getElementById("live").textContent = "Reconnecting…";
