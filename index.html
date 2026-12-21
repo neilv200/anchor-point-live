@@ -31,7 +31,9 @@ h1{margin:0;font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
 #cams{position:fixed;z-index:40;background:#000;overflow:hidden;display:none}
 body.lay-scores #cams,body.lay-video #cams{display:block}
-body.lay-scores #cams{right:2vw;bottom:2.5vh;width:min(34vw,640px);aspect-ratio:16/9;border:3px solid var(--gold);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.55)}
+/* Scores big: the camera gets its own column on the right; the board moves over so nothing sits under it (Neil, Dec 21) */
+body.lay-scores #cams{right:2vw;top:2.5vh;width:min(32vw,640px);aspect-ratio:16/9;border:3px solid var(--gold);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.55)}
+body.lay-scores .wrap{margin-right:calc(min(32vw,640px) + 3vw);max-width:none}
 body.lay-video #cams{inset:0}
 body.lay-video .wrap{visibility:hidden}
 #cams video{width:100%;height:100%;display:block;object-fit:cover;background:#000}
