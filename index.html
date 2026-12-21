@@ -5,7 +5,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lkcvgpbqnutvpdfmitfn.supabase.co; connect-src 'self' https://lkcvgpbqnutvpdfmitfn.supabase.co; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lkcvgpbqnutvpdfmitfn.supabase.co; connect-src 'self' https://lkcvgpbqnutvpdfmitfn.supabase.co wss://lkcvgpbqnutvpdfmitfn.supabase.co; media-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Live leaderboard · Anchored In Archery</title>
 <meta name="description" content="Live tournament scores from Anchored In Archery.">
@@ -27,6 +27,27 @@ h1{margin:0;font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font
 .final .dot{background:var(--gold);animation:none}
 @keyframes p{50%{opacity:.35}}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
+#cams{position:fixed;z-index:40;background:#000;overflow:hidden;display:none}
+body.lay-scores #cams,body.lay-video #cams{display:block}
+body.lay-scores #cams{right:2vw;bottom:2.5vh;width:min(34vw,640px);aspect-ratio:16/9;border:3px solid var(--gold);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.55)}
+body.lay-video #cams{inset:0}
+body.lay-video .wrap{visibility:hidden}
+#cams video{width:100%;height:100%;display:block;object-fit:cover;background:#000}
+body.lay-video #camMain{object-fit:contain}
+#camLbl{position:absolute;left:12px;top:10px;background:rgba(0,0,0,.62);color:#fff;font-weight:700;padding:4px 12px;border-radius:999px;font-size:clamp(12px,1.1vw,20px);font-family:Inter,system-ui,sans-serif}
+#camLbl i{display:inline-block;width:.6em;height:.6em;border-radius:50%;background:#ef4444;margin-right:.45em;font-style:normal}
+#camThumbs{position:absolute;left:1.5vw;bottom:2vh;display:none;gap:10px}
+body.lay-video #camThumbs{display:flex}
+#camThumbs div{width:14vw;aspect-ratio:16/9;border:2px solid rgba(255,255,255,.7);border-radius:10px;overflow:hidden;position:relative}
+#camThumbs span{position:absolute;left:6px;bottom:4px;color:#fff;font-size:clamp(10px,.8vw,15px);font-weight:700;text-shadow:0 1px 3px #000}
+#mini{position:fixed;z-index:41;right:2vw;top:3vh;width:min(30vw,560px);max-height:88vh;overflow:hidden;display:none;background:rgba(14,16,20,.88);color:#fff;border:2px solid var(--gold);border-radius:18px;padding:14px 18px;font-family:Inter,system-ui,sans-serif;font-size:clamp(14px,1.35vw,26px);box-shadow:0 12px 40px rgba(0,0,0,.55)}
+body.lay-video #mini{display:block}
+#mini .mt{font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.5px;color:var(--gold);font-weight:600;margin-bottom:6px}
+#mini .ms{font-size:.7em;opacity:.8;margin-bottom:8px}
+#mini .mrow{display:grid;text-align:left;grid-template-columns:2em 1fr auto auto;gap:4px 10px;align-items:center;padding:3px 0;border-top:1px solid rgba(255,255,255,.1)}
+#mini .mrow b{font-variant-numeric:tabular-nums}#mini .mrow .x{opacity:.7;font-size:.8em}
+#mini .vs{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:1.25em;font-weight:700;margin:6px 0}
+#mini .vs .w{color:var(--gold)}
 .po{margin:0 auto 18px;display:grid;gap:16px}
 .po section{background:#16181D;color:#fff;border-radius:18px;padding:16px 18px;border:2px solid var(--gold)}
 .po h2{margin:0 0 10px;font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font-weight:600;letter-spacing:1px;text-transform:uppercase;font-size:clamp(18px,1.8vw,30px);color:var(--gold)}
@@ -209,6 +230,8 @@ html.branded body.glass header{border-bottom:0;box-shadow:inset 0 -4px 0 var(--b
   <footer><span>Scored live with Anchored In Archery ©</span><span id="updated"></span></footer>
   </div></div>
 </div>
+<div id="cams" aria-label="Live camera"><video id="camMain" autoplay playsinline muted></video><div id="camLbl"></div><div id="camThumbs"></div></div>
+<div id="mini" aria-live="polite"></div>
 <script>
 // The public leaderboard for a tournament run in the Anchored In Archery app. Address: ?t=<tournament address>; add &tv=1 for a TV.
 const SUPABASE_URL = "https://lkcvgpbqnutvpdfmitfn.supabase.co";
@@ -407,6 +430,7 @@ function drawLeague(d) {
   $("updated").textContent = "Dimmed scores are dropped · updates on its own";
 }
 function draw(d) {
+  LAST = d;
   // &pad=5 adds five sample archers to every division on this screen only (nothing is saved), to try out a long board.
   const padN = Math.max(0, Math.min(30, +q.get("pad") || 0));
   if (padN) { const seen = {}, extra = []; d.archers.forEach((a) => { const g = group(a); if (seen[g]) return; seen[g] = 1;
@@ -473,7 +497,7 @@ function poMatch(p, k) {
 }
 const poOrd = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
 function drawPO(list) {
-  const el = document.getElementById("po"); list = (Array.isArray(list) ? list : []).filter((r) => r && r.data && Array.isArray(r.data.seeds) && r.data.seeds.length > 1);
+  const el = document.getElementById("po"); list = (Array.isArray(list) ? list : []).filter((r) => r && r.data && Array.isArray(r.data.seeds) && r.data.seeds.length > 1); LASTPO = list; camRender();
   if (!list.length) { el.innerHTML = ""; return; }
   el.innerHTML = list.map((r) => {
     const p = r.data, n = p.seeds.length, ms = p.m.map((_, k) => poMatch(p, k)), cur = ms.find((s) => s.phase !== "done" && s.a != null);
@@ -504,6 +528,155 @@ async function loadPO(d) {
   try { const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/t_playoffs_board`, { method: "POST", headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_slug: slug }) });
     drawPO(r.ok ? await r.json() : []); } catch (e) { /* keep the last ladder on screen */ }
 }
+
+// Live cameras: &cam=<code> from the director's Live tab (&cam=demo shows a sample camera). The director picks the layout
+// and the camera in the app; on a laptop, keys 1/2/3 pick the layout and C the next camera.
+/* CAMLINK START */
+const CAM_ICE = [{ urls: "stun:stun.cloudflare.com:3478" }];
+async function camTopic(slug, code) {
+  const s = String(slug || "").toLowerCase().trim() + "|" + String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return "apcam-" + [...new Uint8Array(h)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+// Minimal Supabase Realtime (Phoenix) client: join one broadcast channel, send and receive "sig" messages.
+function camChannel(url, key, topic, onMsg, onState) {
+  let ws, ref = 0, jref, hb, retry, ready = false, closed = false, queue = [];
+  const T = "realtime:" + topic;
+  const send = (p) => {
+    if (!ready || !ws || ws.readyState !== 1) { queue.push(p); if (queue.length > 50) queue.shift(); return; }
+    ws.send(JSON.stringify({ topic: T, event: "broadcast", payload: { type: "broadcast", event: "sig", payload: p }, ref: String(++ref), join_ref: jref }));
+  };
+  const open = () => {
+    ws = new WebSocket(url.replace(/^http/, "ws") + "/realtime/v1/websocket?apikey=" + encodeURIComponent(key) + "&vsn=1.0.0");
+    ws.onopen = () => {
+      jref = String(++ref);
+      ws.send(JSON.stringify({ topic: T, event: "phx_join", payload: { config: { broadcast: { self: false, ack: false }, presence: { key: "" }, private: false } }, ref: jref, join_ref: jref }));
+      clearInterval(hb); hb = setInterval(() => { try { ws.send(JSON.stringify({ topic: "phoenix", event: "heartbeat", payload: {}, ref: String(++ref) })); } catch (e) {} }, 25000);
+    };
+    ws.onmessage = (e) => {
+      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m.event === "phx_reply" && m.ref === jref) { ready = !!(m.payload && m.payload.status === "ok"); onState && onState(ready ? "on" : "error"); if (ready) { const w = queue; queue = []; w.forEach(send); } }
+      else if (m.event === "broadcast" && m.payload && m.payload.event === "sig") onMsg(m.payload.payload || {});
+    };
+    ws.onclose = () => { ready = false; clearInterval(hb); onState && onState("off"); if (!closed) retry = setTimeout(open, 3000); };
+    ws.onerror = () => {};
+  };
+  open();
+  return { send, close() { closed = true; clearTimeout(retry); clearInterval(hb); try { ws.close(); } catch (e) {} } };
+}
+const camId = () => Math.random().toString(36).slice(2, 10);
+function camIceDone(pc, ms = 2500) {
+  return new Promise((r) => { if (pc.iceGatheringState === "complete") return r(); const t = setTimeout(r, ms);
+    pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); r(); } }); });
+}
+// The phone that films: says hello every 4 s and sends its video to each screen that asks (up to max screens).
+function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
+  const id = camId(), peers = {}; let ch;
+  const count = () => Object.values(peers).filter((p) => p.connectionState === "connected").length;
+  const hello = () => ch.send({ k: "cam", id, name });
+  const drop = (v) => { const p = peers[v]; if (!p) return; try { p.close(); } catch (e) {} delete peers[v]; onChange && onChange(count()); };
+  ch = camChannel(url, key, topic, async (m) => {
+    if (m.k === "view") hello();
+    else if (m.k === "want" && m.to === id) {
+      if (peers[m.from]) drop(m.from);
+      if (Object.keys(peers).length >= max) return ch.send({ k: "full", from: id, to: m.from });
+      const pc = new RTCPeerConnection({ iceServers: CAM_ICE }); peers[m.from] = pc;
+      stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+      pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") drop(m.from); onChange && onChange(count()); };
+      try { const s = pc.getSenders()[0], pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; pr.encodings[0].maxBitrate = 2500000; await s.setParameters(pr); } catch (e) {}
+      await pc.setLocalDescription(await pc.createOffer()); await camIceDone(pc);
+      ch.send({ k: "offer", from: id, to: m.from, sdp: pc.localDescription.sdp });
+    } else if (m.k === "answer" && m.to === id && peers[m.from]) { try { await peers[m.from].setRemoteDescription({ type: "answer", sdp: m.sdp }); } catch (e) { drop(m.from); } }
+    else if (m.k === "bye" && peers[m.from]) drop(m.from);
+  }, (st) => { if (st === "on") hello(); });
+  const beat = setInterval(hello, 4000);
+  return { id, rename(n) { name = n; hello(); }, stop() { clearInterval(beat); ch.send({ k: "bye", from: id }); Object.keys(peers).forEach(drop); setTimeout(() => ch.close(), 300); } };
+}
+// A screen that lists cameras (and, when max > 0, connects to them): the TV board (role tv) or the director (role dir, max 0).
+function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
+  const id = camId(), cams = {}; let ch;
+  const emit = () => onCams && onCams(Object.values(cams).map((c) => ({ id: c.id, name: c.name, stream: c.stream || null, live: !!(c.stream && c.pc && c.pc.connectionState === "connected") })));
+  const drop = (c) => { if (c.pc) { try { c.pc.close(); } catch (e) {} } c.pc = null; c.stream = null; };
+  const want = (c) => { if (c.pc || c.full || Object.values(cams).filter((x) => x.pc).length >= max) return; c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id }); };
+  ch = camChannel(url, key, topic, async (m) => {
+    if (m.k === "cam") { const c = cams[m.id] = cams[m.id] || { id: m.id }; c.name = String(m.name || "Camera").slice(0, 40); c.seen = Date.now(); if (!c.pc && (!c.asked || Date.now() - c.asked > 8000)) want(c); emit(); }
+    else if (m.k === "offer" && m.to === id) {
+      const c = cams[m.from] = cams[m.from] || { id: m.from, name: "Camera", seen: Date.now() }; drop(c);
+      const pc = c.pc = new RTCPeerConnection({ iceServers: CAM_ICE });
+      pc.ontrack = (e) => { c.stream = e.streams[0] || new MediaStream([e.track]); emit(); };
+      pc.onconnectionstatechange = () => { const s = pc.connectionState;
+        if (s === "failed" || s === "closed" || s === "disconnected") setTimeout(() => { if (c.pc === pc && pc.connectionState !== "connected") { drop(c); c.asked = 0; emit(); } }, s === "disconnected" ? 6000 : 0);
+        emit(); };
+      await pc.setRemoteDescription({ type: "offer", sdp: m.sdp }); await pc.setLocalDescription(await pc.createAnswer()); await camIceDone(pc);
+      ch.send({ k: "answer", from: id, to: m.from, sdp: pc.localDescription.sdp });
+    } else if (m.k === "full" && m.to === id && cams[m.from]) cams[m.from].full = Date.now();
+    else if (m.k === "bye" && cams[m.from]) { drop(cams[m.from]); delete cams[m.from]; emit(); }
+    else if (m.k === "ctl" && onCtl) onCtl(m);
+  }, (st) => { if (st === "on") ch.send({ k: "view", from: id, role }); });
+  const tick = setInterval(() => { const now = Date.now();
+    Object.values(cams).forEach((c) => { if (now - c.seen > 15000) { drop(c); delete cams[c.id]; } else { if (c.full && now - c.full > 20000) c.full = 0; if (!c.pc && max > 0 && (!c.asked || now - c.asked > 8000)) want(c); } });
+    emit(); }, 3000);
+  return { id, send: (p) => ch.send(p), stop() { clearInterval(tick); ch.send({ k: "bye", from: id }); Object.values(cams).forEach(drop); setTimeout(() => ch.close(), 300); } };
+}
+/* CAMLINK END */
+const camCode = (q.get("cam") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const CAMS = { list: [], pick: null, pickName: null, lay: ["scores", "video", "auto"].includes(q.get("lay")) ? q.get("lay") : "auto", v: null, shown: null };
+let LAST = null, LASTPO = [];
+function camDemo() {
+  const c = document.createElement("canvas"); c.width = 1280; c.height = 720; const g = c.getContext("2d"); let t0 = performance.now();
+  const paint = () => { const t = (performance.now() - t0) / 1000;
+    const bg = g.createLinearGradient(0, 0, 0, 720); bg.addColorStop(0, "#1d2630"); bg.addColorStop(1, "#0b0e12"); g.fillStyle = bg; g.fillRect(0, 0, 1280, 720);
+    g.fillStyle = "#3b2f22"; g.fillRect(0, 560, 1280, 160);
+    [[360, 0], [640, 1], [920, 2]].forEach(([x, i]) => { const y = 300 + Math.sin(t * 0.6 + i) * 4; g.fillStyle = "#e9e4d8"; g.fillRect(x - 120, y - 170, 240, 340);
+      [["#1f5fbf", 60], ["#d23b2f", 42], ["#f2c230", 24]].forEach(([col, r]) => { g.fillStyle = col; g.beginPath(); g.arc(x, y - 80, r, 0, 7); g.fill(); g.beginPath(); g.arc(x, y + 80, r, 0, 7); g.fill(); }); });
+    g.fillStyle = "rgba(255,255,255,.85)"; g.font = "bold 34px system-ui"; g.fillText("Sample camera", 40, 680);
+    requestAnimationFrame(paint); };
+  paint(); return c.captureStream(30);
+}
+function camLiveShootUp() {
+  for (const r of LASTPO) { const p = r.data; for (let k = 0; k < p.m.length; k++) { const s = poMatch(p, k); if (s.phase !== "done" && s.a != null) return { grp: r.grp, p, s }; } }
+  return null;
+}
+function camMini() {
+  const su = camLiveShootUp();
+  if (su) { const { grp, p, s } = su, nm = (i) => esc(p.seeds[i].name), m = p.m[s.k], la = (m.ea || []).length, lb = (m.eb || []).length;
+    return `<div class="mt">${esc(grp)} · Shoot-up</div><div class="ms">${s.k === p.m.length - 1 ? "🏆 Final" : "Match " + (s.k + 1) + " of " + p.m.length} · ${p.ends} end${p.ends === 1 ? "" : "s"} of ${p.per}</div>
+      <div class="vs"><span>${nm(s.a)} <small style="opacity:.6">#${s.a + 1}</small></span><b>${la ? s.A.s : "–"}</b><span>${nm(s.b)} <small style="opacity:.6">#${s.b + 1}</small></span><b>${lb ? s.B.s : "–"}</b></div>`; }
+  if (!LAST || !LAST.archers || !LAST.archers.length) return `<div class="mt">${esc(LAST && LAST.tournament ? LAST.tournament.name : "Live scores")}</div><div class="ms">Scores show here once archers start.</div>`;
+  const groups = {}; LAST.archers.forEach((a) => (groups[group(a)] = groups[group(a)] || []).push(a));
+  const names = Object.keys(groups).sort(), gi = Math.floor(Date.now() / 9000) % names.length, g = names[gi], rows = rank(groups[g]).slice(0, 8);
+  return `<div class="mt">${esc(g)}</div><div class="ms">${esc(LAST.tournament.name)}${names.length > 1 ? ` · ${gi + 1} of ${names.length}` : ""}</div>
+    ${rows.map((r) => `<div class="mrow"><b>${r.place}</b><span>${esc(r.name)}</span><b>${r.total}</b><span class="x">${r.x}X</span></div>`).join("")}`;
+}
+function camRender() {
+  if (!camCode) return;
+  const live = CAMS.list.filter((c) => c.stream), body = document.body;
+  if (!live.length) { body.classList.remove("lay-scores", "lay-video"); CAMS.shown = null; return; }
+  const main = live.find((c) => c.id === CAMS.pick) || live.find((c) => CAMS.pickName && c.name === CAMS.pickName) || live[0];
+  const lay = CAMS.lay === "auto" ? (camLiveShootUp() ? "video" : "scores") : CAMS.lay;
+  body.classList.toggle("lay-scores", lay === "scores"); body.classList.toggle("lay-video", lay === "video");
+  const v = document.getElementById("camMain");
+  if (CAMS.shown !== main.id || v.srcObject !== main.stream) { v.srcObject = main.stream; CAMS.shown = main.id; v.play().catch(() => {}); }
+  document.getElementById("camLbl").innerHTML = `<i></i>${esc(main.name)}`;
+  const th = document.getElementById("camThumbs"), others = live.filter((c) => c !== main), have = [...th.children].map((d) => d.dataset.id).join();
+  if (have !== others.map((c) => c.id).join()) { th.innerHTML = ""; others.forEach((c) => { const d = document.createElement("div"); d.dataset.id = c.id; const tv = document.createElement("video"); tv.autoplay = tv.muted = tv.playsInline = true; tv.srcObject = c.stream; d.appendChild(tv); d.insertAdjacentHTML("beforeend", `<span>${esc(c.name)}</span>`); th.appendChild(d); tv.play().catch(() => {}); }); }
+  document.getElementById("mini").innerHTML = lay === "video" ? camMini() : "";
+}
+async function camStart() {
+  if (!camCode || CAMS.v || CAMS.demo) return;
+  if (camCode === "DEMO") { CAMS.demo = true; CAMS.list = [{ id: "demo", name: "Sample camera · Bale 1", stream: camDemo() }]; camRender(); return; }
+  if (!slug || !window.RTCPeerConnection || !window.crypto || !crypto.subtle) return;
+  const topic = await camTopic(slug, camCode);
+  CAMS.v = camViewer({ url: SUPABASE_URL, key: PUBLIC_KEY, topic, role: "tv", max: 4,
+    onCams: (l) => { CAMS.list = l; camRender(); },
+    onCtl: (m) => { if (["scores", "video", "auto"].includes(m.lay)) CAMS.lay = m.lay; CAMS.pick = m.cam || null; CAMS.pickName = m.camName || null; camRender(); } });
+}
+if (camCode) {
+  setInterval(camRender, 3000);
+  document.addEventListener("keydown", (e) => { const k = e.key.toLowerCase();
+    if (k === "1" || k === "2" || k === "3") { CAMS.lay = ["scores", "video", "auto"][+k - 1]; camRender(); }
+    else if (k === "c") { const live = CAMS.list.filter((c) => c.stream); if (live.length > 1) { const i = live.findIndex((c) => c.id === CAMS.shown); CAMS.pick = live[(i + 1) % live.length].id; CAMS.pickName = null; camRender(); } } });
+}
 async function load() {
   if (leagueSlug) {
     if (leagueSlug === "trifecta-league-demo") { drawLeague(leagueDemo()); if (!document.querySelector("#title .demo")) document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); return; }
@@ -514,7 +687,7 @@ async function load() {
     } catch (e) { document.getElementById("live").textContent = "Reconnecting…"; }
     return;
   }
-  if (slug === "trifecta-demo") { const d = trifectaDemo(); draw(d); loadPO(d); document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); return; }
+  if (slug === "trifecta-demo") { const d = trifectaDemo(); draw(d); loadPO(d); camStart(); document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); return; }
   if (slug === "demo") { draw(demoData()); document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); return; }
   if (host) {
     try {
@@ -538,7 +711,7 @@ async function load() {
       body: JSON.stringify({ p_slug: slug }),
     });
     const d = await r.json();
-    if (d && d.ok) { draw(d); if (q.get("sheets") !== "1") loadPO(d); }
+    if (d && d.ok) { draw(d); if (q.get("sheets") !== "1") { loadPO(d); camStart(); } }
     else document.getElementById("board").innerHTML = `<div class="msg">This leaderboard isn't up yet. It appears when the director opens scoring.</div>`;
   } catch (e) {
     document.getElementById("live").textContent = "Reconnecting…";
