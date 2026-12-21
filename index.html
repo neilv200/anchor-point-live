@@ -20,6 +20,8 @@ header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-be
 h1{margin:0;font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font-weight:700;font-size:clamp(28px,4vw,64px);line-height:1;letter-spacing:.5px;text-transform:uppercase}
 .sub{color:var(--quiet);font-size:clamp(14px,1.4vw,22px);margin-top:6px}
 .live{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:clamp(13px,1.2vw,20px);color:var(--quiet)}
+.watch{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:999px;background:#d4a62a;color:#111;font-weight:800;text-decoration:none;font-size:clamp(14px,1.2vw,20px)}
+.watch[hidden],body.tv .watch{display:none}
 .right{display:flex;align-items:center;gap:18px;flex-wrap:wrap;justify-content:flex-end}
 .clock{font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font-weight:600;font-size:clamp(15px,1.5vw,26px);font-variant-numeric:tabular-nums;white-space:nowrap}
 .glass .clock{font-weight:700;font-size:clamp(18px,1.9vw,36px);color:#111;border-left:3px solid #111;padding-left:18px}
@@ -222,7 +224,7 @@ html.branded body.glass header{border-bottom:0;box-shadow:inset 0 -4px 0 var(--b
   <div class="brand" id="brand" hidden></div>
   <header>
     <div><h1 id="title">Live leaderboard</h1><div class="sub" id="sub"></div></div>
-    <div class="right"><div class="live" id="live" aria-live="polite"></div><div class="clock" id="clock" aria-label="Time of day"></div></div>
+    <div class="right"><a class="watch" id="watch" hidden target="_blank" rel="noopener noreferrer">▶ Watch live</a><div class="live" id="live" aria-live="polite"></div><div class="clock" id="clock" aria-label="Time of day"></div></div>
   </header>
   <div id="clip"><div id="mover">
   <div id="po" class="po"></div>
@@ -677,6 +679,14 @@ if (camCode) {
     if (k === "1" || k === "2" || k === "3") { CAMS.lay = ["scores", "video", "auto"][+k - 1]; camRender(); }
     else if (k === "c") { const live = CAMS.list.filter((c) => c.stream); if (live.length > 1) { const i = live.findIndex((c) => c.id === CAMS.shown); CAMS.pick = live[(i + 1) % live.length].id; CAMS.pickName = null; camRender(); } } });
 }
+// Watch live: the director's YouTube / Facebook Live link (t_stream). Only those addresses are shown.
+function streamOk(u) { return typeof u === "string" && u.length <= 300 && /^https:\/\/((www|m|web)\.)?(youtube\.com|youtu\.be|facebook\.com|fb\.watch)\/[^\s<>"']{1,250}$/i.test(u); }
+function showWatch(u) { const a = document.getElementById("watch"); if (streamOk(u)) { if (a.getAttribute("href") !== u) a.href = u; a.hidden = false; } else { a.hidden = true; a.removeAttribute("href"); } }
+async function loadStream() {
+  if (slug === "trifecta-demo") return showWatch("https://www.youtube.com/results?search_query=archery+tournament+live");
+  try { const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/t_stream`, { method: "POST", headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_slug: slug }) });
+    if (r.ok) showWatch(await r.json()); } catch (e) { /* keep the last button */ }
+}
 async function load() {
   if (leagueSlug) {
     if (leagueSlug === "trifecta-league-demo") { drawLeague(leagueDemo()); if (!document.querySelector("#title .demo")) document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); return; }
@@ -687,7 +697,7 @@ async function load() {
     } catch (e) { document.getElementById("live").textContent = "Reconnecting…"; }
     return;
   }
-  if (slug === "trifecta-demo") { const d = trifectaDemo(); draw(d); loadPO(d); camStart(); document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); return; }
+  if (slug === "trifecta-demo") { const d = trifectaDemo(); draw(d); loadPO(d); camStart(); loadStream(); document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); return; }
   if (slug === "demo") { draw(demoData()); document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); return; }
   if (host) {
     try {
@@ -711,7 +721,7 @@ async function load() {
       body: JSON.stringify({ p_slug: slug }),
     });
     const d = await r.json();
-    if (d && d.ok) { draw(d); if (q.get("sheets") !== "1") { loadPO(d); camStart(); } }
+    if (d && d.ok) { draw(d); if (q.get("sheets") !== "1") { loadPO(d); camStart(); loadStream(); } }
     else document.getElementById("board").innerHTML = `<div class="msg">This leaderboard isn't up yet. It appears when the director opens scoring.</div>`;
   } catch (e) {
     document.getElementById("live").textContent = "Reconnecting…";
