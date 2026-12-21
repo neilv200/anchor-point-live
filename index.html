@@ -30,10 +30,33 @@ h1{margin:0;font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font
 @keyframes p{50%{opacity:.35}}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
 #cams{position:fixed;z-index:40;background:#000;overflow:hidden;display:none}
-body.lay-scores #cams,body.lay-video #cams{display:block}
-/* Scores big: the camera gets its own column on the right; the board moves over so nothing sits under it (Neil, Dec 21) */
-body.lay-scores #cams{right:2vw;top:2.5vh;width:min(32vw,640px);aspect-ratio:16/9;border:3px solid var(--gold);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.55)}
-body.lay-scores .wrap{margin-right:calc(min(32vw,640px) + 3vw);max-width:none}
+body.lay-video #cams{display:block}
+/* TV board designer (Dec 21): cameras and sponsors get their own strip at the bottom, so they never cover a class.
+   L-one = one camera + a box beside it, L-two = two cameras with a box between, L-shoot = two cameras on top + the shoot-up ladder. */
+:root{--stripH:0px;--barH:0px;--hdrB:12vh}
+#camz{position:fixed;left:2vw;right:2vw;bottom:calc(var(--barH) + 1.2vh);height:calc(var(--stripH) - 1.6vh);display:none;gap:1.2vw;z-index:40}
+body.L-one #camz,body.L-two #camz,body.L-shoot #camz{display:grid}
+body.L-one #camz{grid-template-columns:minmax(0,1fr) auto}
+body.L-one.cl #camz{grid-template-columns:auto minmax(0,1fr)}body.L-one.cl #camA{order:-1}
+body.L-two #camz{grid-template-columns:auto minmax(0,1fr) auto}body.L-two #camA{order:-1}
+body.L-one #camB,body.L-shoot #cmid{display:none}
+body.L-shoot #camz{top:var(--hdrB);bottom:auto;height:46vh;grid-template-columns:1fr 1fr}
+body.L-shoot .cbox{width:100%;aspect-ratio:auto}
+body.L-shoot.has-po #board,body.L-shoot.has-po footer{display:none}
+html.roll #clip{bottom:calc(var(--stripH) + var(--barH))}
+html:not(.roll) body{padding-bottom:calc(var(--stripH) + var(--barH))}
+.cbox{height:100%;aspect-ratio:16/9;position:relative;background:#000;border:3px solid var(--gold);border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.cbox video{width:100%;height:100%;display:block;object-fit:cover;background:#000}
+.cbox .lbl{position:absolute;left:10px;top:8px;background:rgba(0,0,0,.62);color:#fff;font-weight:700;padding:3px 12px;border-radius:999px;font-size:clamp(12px,1vw,20px);font-family:Inter,system-ui,sans-serif}
+.cbox .lbl i{display:inline-block;width:.6em;height:.6em;border-radius:50%;background:#ef4444;margin-right:.45em}
+.cbox .wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.75);font:600 clamp(13px,1.2vw,22px) Inter,system-ui,sans-serif;text-align:center;padding:10px}
+#cmid{min-width:0;overflow:hidden;background:rgba(14,16,20,.92);color:#fff;border:2px solid var(--gold);border-radius:16px;padding:12px 18px;font-family:Inter,system-ui,sans-serif;font-size:clamp(13px,1.15vw,24px)}
+#cmid.spon{background:#fff;display:flex;align-items:center;justify-content:center;padding:2vh 2vw}
+#cmid.spon img{max-width:100%;max-height:100%;object-fit:contain}
+#spbar{position:fixed;left:0;right:0;bottom:0;height:var(--barH);display:none;background:var(--card);border-top:3px solid var(--gold);align-items:center;justify-content:space-evenly;padding:0 2vw;z-index:39}
+body.has-bar #spbar{display:flex}
+#spbar img{max-height:72%;max-width:17vw;object-fit:contain}
+#spbar .spl{font:700 clamp(10px,.8vw,15px) Inter,system-ui,sans-serif;color:var(--quiet);text-transform:uppercase;letter-spacing:.08em}
 body.lay-video #cams{inset:0}
 body.lay-video .wrap{visibility:hidden}
 #cams video{width:100%;height:100%;display:block;object-fit:cover;background:#000}
@@ -46,12 +69,12 @@ body.lay-video #camThumbs{display:flex}
 #camThumbs span{position:absolute;left:6px;bottom:4px;color:#fff;font-size:clamp(10px,.8vw,15px);font-weight:700;text-shadow:0 1px 3px #000}
 #mini{position:fixed;z-index:41;right:2vw;top:3vh;width:min(30vw,560px);max-height:88vh;overflow:hidden;display:none;background:rgba(14,16,20,.88);color:#fff;border:2px solid var(--gold);border-radius:18px;padding:14px 18px;font-family:Inter,system-ui,sans-serif;font-size:clamp(14px,1.35vw,26px);box-shadow:0 12px 40px rgba(0,0,0,.55)}
 body.lay-video #mini{display:block}
-#mini .mt{font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.5px;color:var(--gold);font-weight:600;margin-bottom:6px}
-#mini .ms{font-size:.7em;opacity:.8;margin-bottom:8px}
-#mini .mrow{display:grid;text-align:left;grid-template-columns:2em 1fr auto auto;gap:4px 10px;align-items:center;padding:3px 0;border-top:1px solid rgba(255,255,255,.1)}
-#mini .mrow b{font-variant-numeric:tabular-nums}#mini .mrow .x{opacity:.7;font-size:.8em}
-#mini .vs{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:1.25em;font-weight:700;margin:6px 0}
-#mini .vs .w{color:var(--gold)}
+.minibox .mt{font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.5px;color:var(--gold);font-weight:600;margin-bottom:6px}
+.minibox .ms{font-size:.7em;opacity:.8;margin-bottom:8px}
+.minibox .mrow{display:grid;text-align:left;grid-template-columns:2em 1fr auto auto;gap:4px 10px;align-items:center;padding:3px 0;border-top:1px solid rgba(255,255,255,.1)}
+.minibox .mrow b{font-variant-numeric:tabular-nums}.minibox .mrow .x{opacity:.7;font-size:.8em}
+.minibox .vs{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:1.25em;font-weight:700;margin:6px 0}
+.minibox .vs .w{color:var(--gold)}
 .po{margin:0 auto 18px;display:grid;gap:16px}
 .po section{background:#16181D;color:#fff;border-radius:18px;padding:16px 18px;border:2px solid var(--gold)}
 .po h2{margin:0 0 10px;font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font-weight:600;letter-spacing:1px;text-transform:uppercase;font-size:clamp(18px,1.8vw,30px);color:var(--gold)}
@@ -235,7 +258,9 @@ html.branded body.glass header{border-bottom:0;box-shadow:inset 0 -4px 0 var(--b
   </div></div>
 </div>
 <div id="cams" aria-label="Live camera"><video id="camMain" autoplay playsinline muted></video><div id="camLbl"></div><div id="camThumbs"></div></div>
-<div id="mini" aria-live="polite"></div>
+<div id="mini" class="minibox" aria-live="polite"></div>
+<div id="camz" aria-label="Live cameras"><div class="cbox" id="camA"></div><div id="cmid" class="minibox"></div><div class="cbox" id="camB"></div></div>
+<div id="spbar" aria-label="Sponsors"></div>
 <script>
 // The public leaderboard for a tournament run in the Anchored In Archery app. Address: ?t=<tournament address>; add &tv=1 for a TV.
 const SUPABASE_URL = "https://lkcvgpbqnutvpdfmitfn.supabase.co";
@@ -290,7 +315,7 @@ let ownLogo = "", lookKey = null;
 function applyLook(t) {
   const isDemo = slug === "demo" || slug === "trifecta-demo";
   const logo = isDemo ? (/^brand\/[\w.-]+$/.test(q.get("logo") || "") ? q.get("logo") : "") : (t && /^[0-9a-f-]{36}\/[\w.-]{1,80}$/i.test(t.logo || "") ? `${SUPABASE_URL}/storage/v1/object/public/tv-logos/${t.logo}` : "");
-  const c = isDemo ? (q.get("color") || "") : (t && t.color) || "", color = /^#[0-9a-f]{6}$/i.test(c) ? c : "";
+  const c = LOOK.c1 || (isDemo ? (q.get("color") || "") : (t && t.color) || ""), color = /^#[0-9a-f]{6}$/i.test(c) ? c : "";
   const key = logo + "|" + color; if (key === lookKey) return; lookKey = key; ownLogo = logo;
   const root = document.documentElement;
   if (color) { const n = parseInt(color.slice(1), 16), lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
@@ -624,16 +649,66 @@ function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
 }
 /* CAMLINK END */
 const camCode = (q.get("cam") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-const CAMS = { list: [], pick: null, pickName: null, lay: ["scores", "video", "auto"].includes(q.get("lay")) ? q.get("lay") : "auto", v: null, shown: null };
+const CAMS = { list: [], ctl: "saved", slots: {}, v: null, shown: null };
 let LAST = null, LASTPO = [];
-function camDemo() {
+// ---- TV board designer (Run a tournament → TV board in the app). The look comes from t_look(slug); the demo boards take &look=<base64 JSON>.
+const TPLS = {
+  classic: null,
+  night: { theme: "dark", v: {} },
+  pro: { theme: "dark", v: { "--bg": "#0b0b0c", "--card": "#17181b", "--ink": "#f4f1e8", "--quiet": "#b8b2a2", "--line": "#2a2b30", "--gold": "#d4a017" } },
+  outdoor: { theme: "light", v: { "--bg": "#ece6d6", "--card": "#fffdf6", "--ink": "#1f2a1e", "--quiet": "#5b6350", "--line": "#d8cfba", "--gold": "#7a8b3c" } },
+  ice: { theme: "light", v: { "--bg": "#edf2f8", "--card": "#ffffff", "--ink": "#0f1b2a", "--quiet": "#51606f", "--line": "#d4dee9", "--gold": "#2f7bd8" } },
+};
+const isDemoSlug = () => slug === "demo" || slug === "trifecta-demo";
+const hexOk = (v) => (/^#[0-9a-f]{6}$/i.test(v || "") ? v.toLowerCase() : "");
+const spOk = (p) => typeof p === "string" && (/^[0-9a-f-]{36}\/[\w.-]{1,80}$/i.test(p) || (isDemoSlug() && /^brand\/[\w.-]{1,80}$/.test(p)));
+const spUrl = (p) => (p.startsWith("brand/") ? p : `${SUPABASE_URL}/storage/v1/object/public/tv-logos/${p}`);
+const txt = (v, d) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 30) : d);
+function lookClean(L) {
+  L = L && typeof L === "object" && !Array.isArray(L) ? L : {};
+  return { tpl: Object.prototype.hasOwnProperty.call(TPLS, L.tpl) ? L.tpl : "classic",
+    lay: ["none", "one", "two", "video"].includes(L.lay) ? L.lay : "one", auto: L.auto !== false,
+    side: L.side === "left" ? "left" : "right", size: ["s", "m", "l"].includes(L.size) ? L.size : "m",
+    mid: ["leaders", "match", "sponsor"].includes(L.mid) ? L.mid : "match",
+    c1: hexOk(L.c1), c2: hexOk(L.c2), bg: hexOk(L.bg),
+    sp: (Array.isArray(L.sp) ? L.sp : []).filter(spOk).slice(0, 8), sps: Math.max(3, Math.min(20, Math.round(+L.sps || 6))), bar: L.bar === true,
+    an: txt(L.an, "Downrange"), bn: txt(L.bn, "Shooting line") };
+}
+let LOOK = lookClean(null), LOOKKEY = "", tplSet = [];
+function lookFromUrl() {
+  if (!isDemoSlug() || !q.get("look")) return null;
+  try { return JSON.parse(decodeURIComponent(escape(atob(q.get("look").replace(/-/g, "+").replace(/_/g, "/"))))); } catch (e) { return null; }
+}
+function applyTpl() {
+  const root = document.documentElement, T = TPLS[LOOK.tpl], v = { ...((T && T.v) || {}) };
+  tplSet.forEach((k) => root.style.removeProperty(k)); tplSet = [];
+  if (LOOK.c2) v["--gold"] = LOOK.c2;
+  let theme = (T && T.theme) || "";
+  if (LOOK.bg) { const n = parseInt(LOOK.bg.slice(1), 16), lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+    theme = lum < 0.45 ? "dark" : "light"; v["--bg"] = LOOK.bg; }
+  Object.entries(v).forEach(([k, val]) => { root.style.setProperty(k, val); tplSet.push(k); });
+  if (theme) root.dataset.theme = theme; else if (!ownLogo) delete root.dataset.theme;
+  if (theme === "dark") document.body.classList.remove("glass"); // the see-through look is made for light boards
+}
+async function loadLook() {
+  let L = lookFromUrl();
+  if (!L && slug && !isDemoSlug()) {
+    try { const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/t_look`, { method: "POST", headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_slug: slug }) });
+      if (!r.ok) return loadStream(); // older database: no designer yet
+      const j = await r.json(); L = j && j.look; showWatch(j && j.stream); } catch (e) { return; }
+  } else if (slug === "trifecta-demo") loadStream();
+  const n = lookClean(L), key = JSON.stringify(n); if (key === LOOKKEY) return;
+  LOOK = n; LOOKKEY = key; lookKey = null; applyLook(LAST && LAST.tournament); applyTpl(); camRender(); spRender();
+}
+function camDemo(kind) {
   const c = document.createElement("canvas"); c.width = 1280; c.height = 720; const g = c.getContext("2d"); let t0 = performance.now();
   const paint = () => { const t = (performance.now() - t0) / 1000;
-    const bg = g.createLinearGradient(0, 0, 0, 720); bg.addColorStop(0, "#1d2630"); bg.addColorStop(1, "#0b0e12"); g.fillStyle = bg; g.fillRect(0, 0, 1280, 720);
+    const bg = g.createLinearGradient(0, 0, 0, 720); bg.addColorStop(0, kind ? "#2a2520" : "#1d2630"); bg.addColorStop(1, "#0b0e12"); g.fillStyle = bg; g.fillRect(0, 0, 1280, 720);
     g.fillStyle = "#3b2f22"; g.fillRect(0, 560, 1280, 160);
-    [[360, 0], [640, 1], [920, 2]].forEach(([x, i]) => { const y = 300 + Math.sin(t * 0.6 + i) * 4; g.fillStyle = "#e9e4d8"; g.fillRect(x - 120, y - 170, 240, 340);
+    if (kind) { [[300, 0], [640, 1], [980, 2]].forEach(([x, i]) => { const sw = Math.sin(t * 0.8 + i) * 6; g.fillStyle = "#5b6470"; g.fillRect(x - 40, 300 + sw, 80, 260); g.beginPath(); g.arc(x, 260 + sw, 45, 0, 7); g.fill(); g.strokeStyle = "#c9a227"; g.lineWidth = 8; g.beginPath(); g.moveTo(x + 90, 180); g.lineTo(x + 90, 480); g.stroke(); }); }
+    else [[360, 0], [640, 1], [920, 2]].forEach(([x, i]) => { const y = 300 + Math.sin(t * 0.6 + i) * 4; g.fillStyle = "#e9e4d8"; g.fillRect(x - 120, y - 170, 240, 340);
       [["#1f5fbf", 60], ["#d23b2f", 42], ["#f2c230", 24]].forEach(([col, r]) => { g.fillStyle = col; g.beginPath(); g.arc(x, y - 80, r, 0, 7); g.fill(); g.beginPath(); g.arc(x, y + 80, r, 0, 7); g.fill(); }); });
-    g.fillStyle = "rgba(255,255,255,.85)"; g.font = "bold 34px system-ui"; g.fillText("Sample camera", 40, 680);
+    g.fillStyle = "rgba(255,255,255,.85)"; g.font = "bold 34px system-ui"; g.fillText(kind ? "Sample camera · line" : "Sample camera · targets", 40, 680);
     requestAnimationFrame(paint); };
   paint(); return c.captureStream(30);
 }
@@ -641,46 +716,95 @@ function camLiveShootUp() {
   for (const r of LASTPO) { const p = r.data; for (let k = 0; k < p.m.length; k++) { const s = poMatch(p, k); if (s.phase !== "done" && s.a != null) return { grp: r.grp, p, s }; } }
   return null;
 }
-function camMini() {
-  const su = camLiveShootUp();
+function camMini(withMatch = true, top = 8) {
+  const su = withMatch && camLiveShootUp();
   if (su) { const { grp, p, s } = su, nm = (i) => esc(p.seeds[i].name), m = p.m[s.k], la = (m.ea || []).length, lb = (m.eb || []).length;
     return `<div class="mt">${esc(grp)} · Shoot-up</div><div class="ms">${s.k === p.m.length - 1 ? "🏆 Final" : "Match " + (s.k + 1) + " of " + p.m.length} · ${p.ends} end${p.ends === 1 ? "" : "s"} of ${p.per}</div>
       <div class="vs"><span>${nm(s.a)} <small style="opacity:.6">#${s.a + 1}</small></span><b>${la ? s.A.s : "–"}</b><span>${nm(s.b)} <small style="opacity:.6">#${s.b + 1}</small></span><b>${lb ? s.B.s : "–"}</b></div>`; }
   if (!LAST || !LAST.archers || !LAST.archers.length) return `<div class="mt">${esc(LAST && LAST.tournament ? LAST.tournament.name : "Live scores")}</div><div class="ms">Scores show here once archers start.</div>`;
   const groups = {}; LAST.archers.forEach((a) => (groups[group(a)] = groups[group(a)] || []).push(a));
-  const names = Object.keys(groups).sort(), gi = Math.floor(Date.now() / 9000) % names.length, g = names[gi], rows = rank(groups[g]).slice(0, 8);
+  const names = Object.keys(groups).sort(), gi = Math.floor(Date.now() / 9000) % names.length, g = names[gi], rows = rank(groups[g]).slice(0, top);
   return `<div class="mt">${esc(g)}</div><div class="ms">${esc(LAST.tournament.name)}${names.length > 1 ? ` · ${gi + 1} of ${names.length}` : ""}</div>
     ${rows.map((r) => `<div class="mrow"><b>${r.place}</b><span>${esc(r.name)}</span><b>${r.total}</b><span class="x">${r.x}X</span></div>`).join("")}`;
 }
+// Which layout is on: the director's live pick (Live cameras card), else the saved look; the saved look switches to the shoot-up layout during a match.
+function curLay() {
+  let lay = CAMS.ctl;
+  if (lay === "saved") { lay = LOOK.lay; if (LOOK.auto && camCode && camLiveShootUp()) lay = "shoot"; }
+  return camCode ? lay : "none"; // cameras only on screens opened with the camera code
+}
+function pickSlots(live) {
+  const first = (l) => String(l || "").toLowerCase().split(/\s+/)[0];
+  const find = (id, nm, label) => live.find((c) => id && c.id === id) || live.find((c) => nm && c.name === nm) || live.find((c) => label && c.name.toLowerCase().includes(first(label)));
+  let a = find(CAMS.slots.a, CAMS.slots.an, LOOK.an) || null, b = find(CAMS.slots.b, CAMS.slots.bn, LOOK.bn) || null;
+  if (b === a) b = null;
+  if (!a) a = live.find((c) => c !== b) || null;
+  if (!b) b = live.find((c) => c !== a) || null;
+  return [a, b];
+}
+function fillBox(el, cam, label) {
+  if (!cam) { if (el.dataset.id !== "none") { el.innerHTML = `<div class="wait">${esc(label)}<br>waiting for a camera…</div>`; el.dataset.id = "none"; } return; }
+  if (el.dataset.id !== cam.id) { el.innerHTML = ""; const v = document.createElement("video"); v.autoplay = v.muted = v.playsInline = true; el.appendChild(v);
+    el.insertAdjacentHTML("beforeend", `<div class="lbl"><i></i>${esc(cam.name)}</div>`); el.dataset.id = cam.id; }
+  const v = el.querySelector("video"); if (v.srcObject !== cam.stream) { v.srcObject = cam.stream; v.play().catch(() => {}); }
+}
 function camRender() {
-  if (!camCode) return;
-  const live = CAMS.list.filter((c) => c.stream), body = document.body;
-  if (!live.length) { body.classList.remove("lay-scores", "lay-video"); CAMS.shown = null; return; }
-  const main = live.find((c) => c.id === CAMS.pick) || live.find((c) => CAMS.pickName && c.name === CAMS.pickName) || live[0];
-  const lay = CAMS.lay === "auto" ? (camLiveShootUp() ? "video" : "scores") : CAMS.lay;
-  body.classList.toggle("lay-scores", lay === "scores"); body.classList.toggle("lay-video", lay === "video");
-  const v = document.getElementById("camMain");
-  if (CAMS.shown !== main.id || v.srcObject !== main.stream) { v.srcObject = main.stream; CAMS.shown = main.id; v.play().catch(() => {}); }
-  document.getElementById("camLbl").innerHTML = `<i></i>${esc(main.name)}`;
-  const th = document.getElementById("camThumbs"), others = live.filter((c) => c !== main), have = [...th.children].map((d) => d.dataset.id).join();
-  if (have !== others.map((c) => c.id).join()) { th.innerHTML = ""; others.forEach((c) => { const d = document.createElement("div"); d.dataset.id = c.id; const tv = document.createElement("video"); tv.autoplay = tv.muted = tv.playsInline = true; tv.srcObject = c.stream; d.appendChild(tv); d.insertAdjacentHTML("beforeend", `<span>${esc(c.name)}</span>`); th.appendChild(d); tv.play().catch(() => {}); }); }
+  const body = document.body, root = document.documentElement, live = CAMS.list.filter((c) => c.stream);
+  let lay = curLay(); if (lay === "video" && !live.length) lay = "none";
+  ["L-one", "L-two", "L-shoot", "lay-video"].forEach((c) => body.classList.remove(c));
+  body.classList.toggle("cl", LOOK.side === "left");
+  body.classList.toggle("has-po", !!document.getElementById("po").innerHTML.trim());
+  root.style.setProperty("--stripH", lay === "one" || lay === "two" ? { s: "24vh", m: "31vh", l: "40vh" }[LOOK.size] : "0px");
+  const [a, b] = pickSlots(live);
+  if (lay === "video") {
+    body.classList.add("lay-video");
+    const main = a || live[0], v = document.getElementById("camMain");
+    if (CAMS.shown !== main.id || v.srcObject !== main.stream) { v.srcObject = main.stream; CAMS.shown = main.id; v.play().catch(() => {}); }
+    document.getElementById("camLbl").innerHTML = `<i></i>${esc(main.name)}`;
+    const th = document.getElementById("camThumbs"), others = live.filter((c) => c !== main), have = [...th.children].map((d) => d.dataset.id).join();
+    if (have !== others.map((c) => c.id).join()) { th.innerHTML = ""; others.forEach((c) => { const d = document.createElement("div"); d.dataset.id = c.id; const tv = document.createElement("video"); tv.autoplay = tv.muted = tv.playsInline = true; tv.srcObject = c.stream; d.appendChild(tv); d.insertAdjacentHTML("beforeend", `<span>${esc(c.name)}</span>`); th.appendChild(d); tv.play().catch(() => {}); }); }
+  } else if (lay !== "none") {
+    body.classList.add("L-" + lay);
+    fillBox(document.getElementById("camA"), a, LOOK.an);
+    if (lay !== "one") fillBox(document.getElementById("camB"), b, LOOK.bn);
+    if (lay === "shoot") root.style.setProperty("--hdrB", Math.round(document.querySelector("header").getBoundingClientRect().bottom + 14) + "px");
+    const cm = document.getElementById("cmid");
+    if (LOOK.mid === "sponsor" && LOOK.sp.length) { const src = spUrl(LOOK.sp[Math.floor(Date.now() / (LOOK.sps * 1000)) % LOOK.sp.length]);
+      cm.className = "spon"; if (cm.dataset.src !== src) { cm.innerHTML = `<img src="${esc(src)}" alt="Sponsor">`; cm.dataset.src = src; } }
+    else { cm.className = "minibox"; cm.dataset.src = ""; cm.innerHTML = camMini(LOOK.mid === "match", 5); }
+  }
   document.getElementById("mini").innerHTML = lay === "video" ? camMini() : "";
+  if (window.tvPlace) window.tvPlace();
+}
+// Sponsor strip along the bottom: up to 5 logos at a time, the next 5 after a few seconds.
+function spRender() {
+  const on = LOOK.bar && LOOK.sp.length > 0 && q.get("sheets") !== "1", el = document.getElementById("spbar");
+  document.body.classList.toggle("has-bar", on); document.documentElement.style.setProperty("--barH", on ? "10vh" : "0px");
+  if (!on) { el.dataset.k = ""; return; }
+  const per = 5, pages = Math.ceil(LOOK.sp.length / per), pg = Math.floor(Date.now() / (LOOK.sps * 1000)) % pages, list = LOOK.sp.slice(pg * per, pg * per + per), key = list.join();
+  if (el.dataset.k === key) return; el.dataset.k = key;
+  el.innerHTML = `<span class="spl">Thank you to our sponsors</span>` + list.map((p) => `<img src="${esc(spUrl(p))}" alt="Sponsor">`).join("");
 }
 async function camStart() {
   if (!camCode || CAMS.v || CAMS.demo) return;
-  if (camCode === "DEMO") { CAMS.demo = true; CAMS.list = [{ id: "demo", name: "Sample camera · Bale 1", stream: camDemo() }]; camRender(); return; }
+  if (camCode === "DEMO") { CAMS.demo = true; CAMS.list = [{ id: "demo", name: "Downrange · Bale 1", stream: camDemo(0) }, { id: "demo2", name: "Shooting line", stream: camDemo(1) }]; camRender(); return; }
   if (!slug || !window.RTCPeerConnection || !window.crypto || !crypto.subtle) return;
   const topic = await camTopic(slug, camCode);
   CAMS.v = camViewer({ url: SUPABASE_URL, key: PUBLIC_KEY, topic, role: "tv", max: 4,
     onCams: (l) => { CAMS.list = l; camRender(); },
-    onCtl: (m) => { if (["scores", "video", "auto"].includes(m.lay)) CAMS.lay = m.lay; CAMS.pick = m.cam || null; CAMS.pickName = m.camName || null; camRender(); } });
+    onCtl: (m) => { // older app builds send scores / video / auto
+      const map = { scores: "one", auto: "saved" }, lay = map[m.lay] || m.lay;
+      if (["saved", "none", "one", "two", "shoot", "video"].includes(lay)) CAMS.ctl = lay;
+      const sl = m.slots && typeof m.slots === "object" ? m.slots : {};
+      CAMS.slots = { a: String(sl.a || m.cam || ""), an: String(sl.an || m.camName || ""), b: String(sl.b || ""), bn: String(sl.bn || "") };
+      camRender(); } });
 }
-if (camCode) {
-  setInterval(camRender, 3000);
-  document.addEventListener("keydown", (e) => { const k = e.key.toLowerCase();
-    if (k === "1" || k === "2" || k === "3") { CAMS.lay = ["scores", "video", "auto"][+k - 1]; camRender(); }
-    else if (k === "c") { const live = CAMS.list.filter((c) => c.stream); if (live.length > 1) { const i = live.findIndex((c) => c.id === CAMS.shown); CAMS.pick = live[(i + 1) % live.length].id; CAMS.pickName = null; camRender(); } } });
-}
+const LAY_KEYS = { 0: "saved", 1: "none", 2: "one", 3: "two", 4: "shoot", 5: "video" };
+{ const l = q.get("lay"); if (["none", "one", "two", "shoot", "video"].includes(l)) CAMS.ctl = l; else if (l === "scores") CAMS.ctl = "one"; }
+setInterval(() => { camRender(); spRender(); }, 3000);
+if (camCode) document.addEventListener("keydown", (e) => { const k = e.key.toLowerCase();
+  if (LAY_KEYS[k]) { CAMS.ctl = LAY_KEYS[k]; camRender(); }
+  else if (k === "c") { const live = CAMS.list.filter((c) => c.stream); if (live.length > 1) { const [a] = pickSlots(live), i = live.indexOf(a), n = live[(i + 1) % live.length]; CAMS.slots = { ...CAMS.slots, a: n.id, an: n.name }; camRender(); } } });
 // Watch live: the director's YouTube / Facebook Live link (t_stream). Only those addresses are shown.
 function streamOk(u) { return typeof u === "string" && u.length <= 300 && /^https:\/\/((www|m|web)\.)?(youtube\.com|youtu\.be|facebook\.com|fb\.watch)\/[^\s<>"']{1,250}$/i.test(u); }
 function showWatch(u) { const a = document.getElementById("watch"); if (streamOk(u)) { if (a.getAttribute("href") !== u) a.href = u; a.hidden = false; } else { a.hidden = true; a.removeAttribute("href"); } }
@@ -699,8 +823,8 @@ async function load() {
     } catch (e) { document.getElementById("live").textContent = "Reconnecting…"; }
     return;
   }
-  if (slug === "trifecta-demo") { const d = trifectaDemo(); draw(d); loadPO(d); camStart(); loadStream(); document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); return; }
-  if (slug === "demo") { draw(demoData()); document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); return; }
+  if (slug === "trifecta-demo") { const d = trifectaDemo(); draw(d); loadPO(d); camStart(); loadLook(); document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); return; }
+  if (slug === "demo") { draw(demoData()); if (!document.querySelector("#title .demo")) document.getElementById("title").insertAdjacentHTML("beforeend", '<span class="demo">Sample scores</span>'); camStart(); loadLook(); return; }
   if (host) {
     try {
       const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/t_latest`, { method: "POST", headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_prefix: host }) });
@@ -723,7 +847,7 @@ async function load() {
       body: JSON.stringify({ p_slug: slug }),
     });
     const d = await r.json();
-    if (d && d.ok) { draw(d); if (q.get("sheets") !== "1") { loadPO(d); camStart(); loadStream(); } }
+    if (d && d.ok) { draw(d); if (q.get("sheets") !== "1") { loadPO(d); camStart(); loadLook(); } }
     else document.getElementById("board").innerHTML = `<div class="msg">This leaderboard isn't up yet. It appears when the director opens scoring.</div>`;
   } catch (e) {
     document.getElementById("live").textContent = "Reconnecting…";
@@ -739,7 +863,7 @@ if (tv && q.get("scroll") !== "0") {
   const SPEED = Math.max(5, Math.min(200, +q.get("speed") || 31)); // pixels a second; &speed=20 to try another pace
   const clip = document.getElementById("clip"), mover = document.getElementById("mover"), head = document.querySelector("header");
   document.documentElement.classList.add("roll");
-  const place = () => { const r = head.getBoundingClientRect(); clip.style.top = Math.round(r.bottom + 16) + "px"; clip.style.left = Math.round(r.left) + "px"; clip.style.width = Math.round(r.width) + "px"; };
+  const place = () => { const r = head.getBoundingClientRect(), cz = document.getElementById("camz"); clip.style.top = Math.round(r.bottom + 16 + (document.body.classList.contains("L-shoot") ? cz.offsetHeight + 14 : 0)) + "px"; clip.style.left = Math.round(r.left) + "px"; clip.style.width = Math.round(r.width) + "px"; };
   const room = () => mover.scrollHeight - clip.clientHeight;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const PAGES = q.get("mode") === "pages", HOLD = Math.max(2, Math.min(60, +q.get("hold") || 7)) * 1000; // &mode=pages: hold still, then slide a screen at a time (for TVs that judder on a slow roll)
@@ -761,7 +885,7 @@ if (tv && q.get("scroll") !== "0") {
       await sleep(1000);
     }
   })();
-  addEventListener("resize", place);
+  addEventListener("resize", place); window.tvPlace = place;
 }
 </script>
 </body>
