@@ -116,6 +116,7 @@ function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
       ch.send({ k: "offer", from: id, to: m.from, sdp: pc.localDescription.sdp, codec: apple ? "H264" : "" });
     } else if (m.k === "answer" && m.to === id && peers[m.from]) { try { await peers[m.from].setRemoteDescription({ type: "answer", sdp: m.sdp }); } catch (e) { drop(m.from); } }
     else if (m.k === "bye" && peers[m.from]) drop(m.from);
+    else if (m.k === "lag" && m.to === id && peers[m.from]) peers[m.from].lag = Math.max(0, +m.ms || 0);
   }, (st) => { if (st === "on") hello(); });
   const beat = setInterval(hello, 4000);
   return { id, rename(n) { name = n; hello(); }, away(v) { away = !!v; hello(); }, // away = the camera dropped out for a moment, so screens wait instead of asking for a lighter picture
@@ -123,7 +124,8 @@ function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
     // What's really going out, and what's holding it back ("cpu" = this device can't keep up, "bandwidth" = the Wi-Fi). Struggling for 6 s = hand the work to the video chip (H.264).
     async sent() { let o = null; for (const p of Object.values(peers)) try { let r = null; const all = await p.getStats(); all.forEach((x) => { if (x.type === "outbound-rtp" && x.frameHeight) r = x; }); if (!r) continue;
         const cd = all.get(r.codecId), codec = cd ? cd.mimeType.split("/")[1] : ""; p.slow = r.qualityLimitationReason === "cpu" ? (p.slow || 0) + 1 : 0; if (p.slow >= 3 && codec !== "H264") { p.slow = 0; await this.chip(p); }
-        if (!o || r.frameHeight > o.h) o = { w: r.frameWidth, h: r.frameHeight, fps: Math.round(r.framesPerSecond || 0), why: r.qualityLimitationReason || "none", codec, chip: !!r.powerEfficientEncoder }; } catch (e) {} return o; },
+        if (!o || r.frameHeight > o.h) o = { w: r.frameWidth, h: r.frameHeight, fps: Math.round(r.framesPerSecond || 0), why: r.qualityLimitationReason || "none", codec, chip: !!r.powerEfficientEncoder, lag: null };
+        if (p.lag != null) { const q = [r.totalPacketSendDelay || 0, r.packetsSent || 0], z = p.sd || [0, 0], w = q[1] > z[1] ? 1000 * (q[0] - z[0]) / (q[1] - z[1]) : 0; p.sd = q; o.lag = Math.max(o.lag || 0, Math.round(p.lag + w)); } } catch (e) {} return o; },
     async chip(p) { if (p.chipTried) return; p.chipTried = 1; try { const x = p.getSenders()[0], pr = x.getParameters(), c = (pr.codecs || []).find((k) => /h264/i.test(k.mimeType) && /packetization-mode=1/.test(k.sdpFmtpLine || "")) || (pr.codecs || []).find((k) => /h264/i.test(k.mimeType)); if (!c) return;
         const h = stream.getVideoTracks()[0].getSettings().height || 720; pr.encodings[0].codec = c; pr.encodings[0].scaleResolutionDownBy = Math.max(pr.encodings[0].scaleResolutionDownBy || 1, h / 720); await x.setParameters(pr); } catch (e) {} },
     async chipAll() { for (const p of Object.values(peers)) await this.chip(p); }, // the size really going out
@@ -136,7 +138,7 @@ function camPrefer(pc, codec) {
     if (all.some(is)) tr.setCodecPreferences([...all.filter(is), ...all.filter((c) => !is(c))]); } catch (e) {}
 }
 // Browsers start a call at 300 kbps and take 20+ seconds to climb to full size. This tells the camera to start high; it still backs off on weak Wi-Fi.
-const camStartHigh = (sdp, kbps) => { const m = /m=video \d+ \S+ ([\d ]+)/.exec(sdp); if (!m) return sdp; const g = "x-google-start-bitrate=" + Math.round(kbps * 0.7);
+const camStartHigh = (sdp, kbps) => { const m = /m=video \d+ \S+ ([\d ]+)/.exec(sdp); if (!m) return sdp; const g = "x-google-start-bitrate=" + Math.round(kbps * 0.5);
   return m[1].trim().split(" ").reduce((t, pt) => { if (!new RegExp(`a=rtpmap:${pt} (VP8|VP9|H264|AV1)/`, "i").test(t)) return t;
     const f = new RegExp(`(a=fmtp:${pt} [^\\r\\n]*)`); return f.test(t) ? t.replace(f, `$1;${g}`) : t.replace(new RegExp(`(a=rtpmap:${pt} [^\\r\\n]*\\r?\\n)`), `$1a=fmtp:${pt} ${g}\r\n`); }, sdp); };
 const camCap = (sdp, kbps) => camStartHigh(sdp, kbps).replace(/^b=(AS|TIAS):.*\r?\n/gm, "").replace(/(m=video[^\n]*\n(?:i=[^\n]*\n)?(?:c=[^\n]*\n)?)/, `$1b=AS:${kbps}\r\nb=TIAS:${kbps * 1000}\r\n`);
@@ -149,9 +151,9 @@ function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
   ch = camChannel(url, key, topic, async (m) => {
     if (m.k === "cam") { const c = cams[m.id] = cams[m.id] || { id: m.id }; c.name = String(m.name || "Camera").slice(0, 40); c.seen = Date.now(); c.away = !!m.away; if (!c.pc && (!c.asked || Date.now() - c.asked > 8000)) want(c); emit(); }
     else if (m.k === "offer" && m.to === id) {
-      const c = cams[m.from] = cams[m.from] || { id: m.from, name: "Camera", seen: Date.now() }; drop(c); c.frames = -1; c.moved = c.since = Date.now(); const [codec0, kbps] = CAM_TRY[(c.tries || 0) % CAM_TRY.length], codec = m.codec === "H264" && (c.tries || 0) % CAM_TRY.length < 2 ? "H264" : codec0;
+      const c = cams[m.from] = cams[m.from] || { id: m.from, name: "Camera", seen: Date.now() }; drop(c); c.frames = -1; c.moved = c.since = Date.now(); const [codec0, kbps0] = CAM_TRY[(c.tries || 0) % CAM_TRY.length], codec = m.codec === "H264" && (c.tries || 0) % CAM_TRY.length < 2 ? "H264" : codec0, kbps = codec === "H264" ? Math.min(kbps0, 2500) : kbps0;
       const pc = c.pc = new RTCPeerConnection({ iceServers: CAM_ICE });
-      pc.ontrack = (e) => { c.stream = e.streams[0] || new MediaStream([e.track]); emit(); };
+      pc.ontrack = (e) => { try { e.receiver.jitterBufferTarget = 0; } catch (x) {} try { e.receiver.playoutDelayHint = 0; } catch (x) {} c.lag = null; c.jb = null; c.stream = e.streams[0] || new MediaStream([e.track]); emit(); };
       pc.onconnectionstatechange = () => { const s = pc.connectionState;
         if (s === "failed" || s === "closed" || s === "disconnected") setTimeout(() => { if (c.pc === pc && pc.connectionState !== "connected") { drop(c); c.asked = 0; emit(); } }, s === "disconnected" ? 6000 : 0);
         if (s === "connected") c.fails = 0; else if (s === "failed") c.fails = (c.fails || 0) + 1;
@@ -164,15 +166,20 @@ function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
     else if (m.k === "ctl" && onCtl) onCtl(m);
   }, (st) => { if (st === "on") ch.send({ k: "view", from: id, role }); });
   // frozen picture: connected, but no new frames for 5 s. Ask that phone again with the next, lighter setting.
+  // Too far behind: throw the backlog away by connecting fresh. If it falls behind again soon, also ask for a lighter picture.
+  const late = (c) => { const now = Date.now(); if (!c || !c.pc || now - (c.freshAt || 0) < 12000) return; if (now - (c.freshAt || 0) < 90000) c.tries = (c.tries || 0) + 1; c.freshAt = c.moved = c.asked = now; c.behind = 0;
+    ch.send({ k: "want", from: id, to: c.id, step: (c.tries || 0) % CAM_TRY.length }); };
   const watch = async (c) => { const pc = c.pc; if (!pc) return; let n = 0;
     if (pc.connectionState !== "connected") { if (/new|connecting/.test(pc.connectionState) && Date.now() - c.since > 14000) { c.fails = (c.fails || 0) + 1; drop(c); c.asked = 0; } return; } // never got through: ask again
-    try { (await pc.getStats()).forEach((r) => { if (r.type === "inbound-rtp" && (r.kind || r.mediaType) === "video") n = Math.max(n, r.framesDecoded || 0); }); } catch (e) { return; }
+    try { (await pc.getStats()).forEach((r) => { if (r.type === "inbound-rtp" && (r.kind || r.mediaType) === "video") { n = Math.max(n, r.framesDecoded || 0);
+        const a = r.jitterBufferDelay, k = r.jitterBufferEmittedCount; if (a != null && k) { if (c.jb && k > c.jb[1]) c.lag = Math.round(1000 * (a - c.jb[0]) / (k - c.jb[1])); c.jb = [a, k]; } } });
+      if (c.lag != null) ch.send({ k: "lag", from: id, to: c.id, ms: c.lag }); c.behind = c.lag > 900 ? (c.behind || 0) + 1 : 0; if (c.behind >= 2) return late(c); } catch (e) { return; }
     if (c.pc !== pc) return; if (n !== c.frames || c.away) { c.frames = n; c.moved = Date.now(); return; }
     if (Date.now() - c.moved > 5000) { c.tries = (c.tries || 0) + 1; c.moved = Date.now(); c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id, step: (c.tries || 0) % CAM_TRY.length }); } };
   const tick = setInterval(() => { const now = Date.now(); Object.values(cams).forEach(watch);
     Object.values(cams).forEach((c) => { if (now - c.seen > 15000) { drop(c); delete cams[c.id]; } else { if (c.full && now - c.full > 20000) c.full = 0; if (!c.pc && max > 0 && (!c.asked || now - c.asked > 8000)) want(c); } });
     emit(); }, 3000);
-  return { id, send: (p) => ch.send(p), stop() { clearInterval(tick); ch.send({ k: "bye", from: id }); Object.values(cams).forEach(drop); setTimeout(() => ch.close(), 300); } };
+  return { id, late: (x) => late(cams[x]), send: (p) => ch.send(p), stop() { clearInterval(tick); ch.send({ k: "bye", from: id }); Object.values(cams).forEach(drop); setTimeout(() => ch.close(), 300); } };
 }
 /* CAMLINK END */
 const $ = (i) => document.getElementById(i), q = new URLSearchParams(location.search), msg = (t) => { $("msg").textContent = t || ""; };
@@ -219,7 +226,7 @@ async function list(cur) {
   d.forEach((x, i) => { const o = document.createElement("option"); o.value = x.deviceId; o.textContent = x.label || "Camera " + (i + 1); o.selected = x.deviceId === cur; s.append(o); }); s.disabled = !d.length;
 }
 let screens = 0, out = null;
-function paint() { $("liveTxt").textContent = `LIVE · ${$("name").value.trim() || "Main camera"} · ${screens ? `on ${screens} screen${screens === 1 ? "" : "s"}${out ? ` · sending ${out.h}p${out.why === "cpu" ? " (as fast as this computer can)" : out.why === "bandwidth" ? " (as much as the Wi-Fi allows)" : ""}` : ""}` : "waiting for the TV"}`; }
+function paint() { $("liveTxt").textContent = `LIVE · ${$("name").value.trim() || "Main camera"} · ${screens ? `on ${screens} screen${screens === 1 ? "" : "s"}${out ? ` · sending ${out.h}p${out.lag != null ? ` · ${out.lag < 950 ? "under 1 s" : (out.lag / 1000).toFixed(1) + " s"} behind` : ""}${out.why === "cpu" ? " (as fast as this computer can)" : out.why === "bandwidth" ? " (as much as the Wi-Fi allows)" : ""}` : ""}` : "waiting for the TV"}`; }
 setInterval(async () => { if (sender) { out = await sender.sent(); if (sender) paint(); } }, 2000);
 async function start() {
   let slug = $("slug").value.trim(), code = $("code").value.trim().toUpperCase();
