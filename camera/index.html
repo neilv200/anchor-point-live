@@ -98,6 +98,8 @@ function camIceDone(pc, ms = 2500) {
 // The phone that films: says hello every 4 s and sends its video to each screen that asks (up to max screens).
 function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
   const id = camId(), peers = {}; let ch;
+  // Safari and iPhones have a video chip for H.264 but do VP8 the slow way, so they ask for H.264, at 720p (the most its usual H.264 level carries at 30 fps).
+  const apple = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
   const count = () => Object.values(peers).filter((p) => p.connectionState === "connected").length;
   let away = false; const hello = () => ch.send({ k: "cam", id, name, away });
   const drop = (v) => { const p = peers[v]; if (!p) return; try { p.close(); } catch (e) {} delete peers[v]; onChange && onChange(count()); };
@@ -109,16 +111,22 @@ function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
       const pc = new RTCPeerConnection({ iceServers: CAM_ICE }); peers[m.from] = pc;
       stream.getTracks().forEach((t) => pc.addTrack(t, stream));
       pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") drop(m.from); onChange && onChange(count()); };
-      try { const s = pc.getSenders()[0], pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; const h = stream.getVideoTracks()[0].getSettings().height || 720, top = !m.step ? 1080 : m.step < 3 ? 720 : 540; pr.encodings[0].maxBitrate = 5000000; pr.encodings[0].scaleResolutionDownBy = Math.max(1, h / top); await s.setParameters(pr); } catch (e) {}
+      try { const s = pc.getSenders()[0], pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; const h = stream.getVideoTracks()[0].getSettings().height || 720, top = !m.step && !apple ? 1080 : (m.step || 0) < 3 ? 720 : 540; pr.encodings[0].maxBitrate = 5000000; pr.encodings[0].scaleResolutionDownBy = Math.max(1, h / top); await s.setParameters(pr); } catch (e) {}
       await pc.setLocalDescription(await pc.createOffer()); await camIceDone(pc);
-      ch.send({ k: "offer", from: id, to: m.from, sdp: pc.localDescription.sdp });
+      ch.send({ k: "offer", from: id, to: m.from, sdp: pc.localDescription.sdp, codec: apple ? "H264" : "" });
     } else if (m.k === "answer" && m.to === id && peers[m.from]) { try { await peers[m.from].setRemoteDescription({ type: "answer", sdp: m.sdp }); } catch (e) { drop(m.from); } }
     else if (m.k === "bye" && peers[m.from]) drop(m.from);
   }, (st) => { if (st === "on") hello(); });
   const beat = setInterval(hello, 4000);
   return { id, rename(n) { name = n; hello(); }, away(v) { away = !!v; hello(); }, // away = the camera dropped out for a moment, so screens wait instead of asking for a lighter picture
     async swap(s) { stream = s; const t = s.getVideoTracks()[0]; for (const p of Object.values(peers)) { const x = p.getSenders()[0]; if (x) try { await x.replaceTrack(t); } catch (e) {} } }, // same screens, new picture (the camera was plugged back in)
-    async sent() { let h = 0, w = 0; for (const p of Object.values(peers)) try { (await p.getStats()).forEach((r) => { if (r.type === "outbound-rtp" && r.frameHeight > h) { h = r.frameHeight; w = r.frameWidth; } }); } catch (e) {} return h ? [w, h] : null; }, // the size really going out
+    // What's really going out, and what's holding it back ("cpu" = this device can't keep up, "bandwidth" = the Wi-Fi). Struggling for 6 s = hand the work to the video chip (H.264).
+    async sent() { let o = null; for (const p of Object.values(peers)) try { let r = null; const all = await p.getStats(); all.forEach((x) => { if (x.type === "outbound-rtp" && x.frameHeight) r = x; }); if (!r) continue;
+        const cd = all.get(r.codecId), codec = cd ? cd.mimeType.split("/")[1] : ""; p.slow = r.qualityLimitationReason === "cpu" ? (p.slow || 0) + 1 : 0; if (p.slow >= 3 && codec !== "H264") { p.slow = 0; await this.chip(p); }
+        if (!o || r.frameHeight > o.h) o = { w: r.frameWidth, h: r.frameHeight, fps: Math.round(r.framesPerSecond || 0), why: r.qualityLimitationReason || "none", codec, chip: !!r.powerEfficientEncoder }; } catch (e) {} return o; },
+    async chip(p) { if (p.chipTried) return; p.chipTried = 1; try { const x = p.getSenders()[0], pr = x.getParameters(), c = (pr.codecs || []).find((k) => /h264/i.test(k.mimeType) && /packetization-mode=1/.test(k.sdpFmtpLine || "")) || (pr.codecs || []).find((k) => /h264/i.test(k.mimeType)); if (!c) return;
+        const h = stream.getVideoTracks()[0].getSettings().height || 720; pr.encodings[0].codec = c; pr.encodings[0].scaleResolutionDownBy = Math.max(pr.encodings[0].scaleResolutionDownBy || 1, h / 720); await x.setParameters(pr); } catch (e) {} },
+    async chipAll() { for (const p of Object.values(peers)) await this.chip(p); }, // the size really going out
     stop() { clearInterval(beat); ch.send({ k: "bye", from: id }); Object.keys(peers).forEach(drop); setTimeout(() => ch.close(), 300); } };
 }
 // The screen picks what it can play: VP8 at 5 Mbps and up to 1080p first (sharp), then 720p and lighter each time the picture freezes: 2.5, 1.2, H.264 at 0.8, 0.4 (weak Wi-Fi or a slow TV browser). The cap goes in the answer, so older phone builds follow it too.
@@ -141,7 +149,7 @@ function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
   ch = camChannel(url, key, topic, async (m) => {
     if (m.k === "cam") { const c = cams[m.id] = cams[m.id] || { id: m.id }; c.name = String(m.name || "Camera").slice(0, 40); c.seen = Date.now(); c.away = !!m.away; if (!c.pc && (!c.asked || Date.now() - c.asked > 8000)) want(c); emit(); }
     else if (m.k === "offer" && m.to === id) {
-      const c = cams[m.from] = cams[m.from] || { id: m.from, name: "Camera", seen: Date.now() }; drop(c); c.frames = -1; c.moved = c.since = Date.now(); const [codec, kbps] = CAM_TRY[(c.tries || 0) % CAM_TRY.length];
+      const c = cams[m.from] = cams[m.from] || { id: m.from, name: "Camera", seen: Date.now() }; drop(c); c.frames = -1; c.moved = c.since = Date.now(); const [codec0, kbps] = CAM_TRY[(c.tries || 0) % CAM_TRY.length], codec = m.codec === "H264" && (c.tries || 0) % CAM_TRY.length < 2 ? "H264" : codec0;
       const pc = c.pc = new RTCPeerConnection({ iceServers: CAM_ICE });
       pc.ontrack = (e) => { c.stream = e.streams[0] || new MediaStream([e.track]); emit(); };
       pc.onconnectionstatechange = () => { const s = pc.connectionState;
@@ -175,7 +183,10 @@ const stopTracks = () => { if (stream) stream.getTracks().forEach((t) => { t.one
 let label = "", back = 0, drops = [], opening = false;
 // Auto starts at 1080p. If the computer keeps losing the camera (a USB port that can't keep up), it asks for 720p, then 540p.
 const SIZE = { 1080: [1920, 1080], 720: [1280, 720], 540: [960, 540] };
-const size = () => { const p = $("size").value; return SIZE[p] || SIZE[drops.length < 2 ? 1080 : drops.length < 4 ? 720 : 540]; };
+let known = 0; try { const k = JSON.parse(localStorage.getItem("aia.camsize") || "{}"); if (Date.now() - k.at < 30 * 864e5) known = k.n; } catch (e) {} // this computer already showed it can't do 1080p: don't make it drop out again next time
+const keep = (n) => { known = n; try { localStorage.setItem("aia.camsize", JSON.stringify({ n, at: Date.now() })); } catch (e) {} };
+const safari = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg/.test(navigator.userAgent);
+const size = () => { const p = $("size").value; return SIZE[p] || SIZE[Math.min(known || (safari ? 720 : 1080), drops.length < 2 ? 1080 : drops.length < 4 ? 720 : 540)]; };
 const ask = (id) => { const [w, h] = size(); return navigator.mediaDevices.getUserMedia({ audio: false, video: { ...(id ? { deviceId: { exact: id } } : {}), width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } } }); };
 async function open(id) {
   if (!navigator.mediaDevices) return msg("This browser can't use cameras. Try Chrome or Edge.");
@@ -196,7 +207,8 @@ async function use(s) {
 function lost() {
   const now = Date.now(); drops = drops.filter((t) => now - t < 300000); drops.push(now); if (sender) sender.away(true); // the size steps down inside size()
   $("hint").hidden = false; $("hint").textContent = "The computer lost the camera. Getting it back…";
-  msg(drops.length > 1 ? `The camera has dropped out ${drops.length} times. Plug the capture card straight into the computer (no hub), try another USB port or cable, and close other camera apps.` : ""); retry();
+const auto = $("size").value === "auto", n = drops.length; if (auto && n === 2 && known !== 720) keep(720); if (auto && n === 4) keep(540);
+  msg(auto && n >= 2 && n < 6 ? `This computer couldn't keep up, so the camera is now at ${known || 720}p. It should hold steady from here.` : n >= 3 ? `The camera has dropped out ${n} times. ${auto ? "Try another USB port or cable, and close other camera apps." : "Set Picture size to Auto so it can step down."}` : ""); retry();
 }
 function retry() { clearTimeout(back); back = setTimeout(async () => {
   if (opening) return retry(); opening = true;
@@ -207,7 +219,7 @@ async function list(cur) {
   d.forEach((x, i) => { const o = document.createElement("option"); o.value = x.deviceId; o.textContent = x.label || "Camera " + (i + 1); o.selected = x.deviceId === cur; s.append(o); }); s.disabled = !d.length;
 }
 let screens = 0, out = null;
-function paint() { $("liveTxt").textContent = `LIVE · ${$("name").value.trim() || "Main camera"} · ${screens ? `on ${screens} screen${screens === 1 ? "" : "s"}${out ? ` · sending ${out[1]}p` : ""}` : "waiting for the TV"}`; }
+function paint() { $("liveTxt").textContent = `LIVE · ${$("name").value.trim() || "Main camera"} · ${screens ? `on ${screens} screen${screens === 1 ? "" : "s"}${out ? ` · sending ${out.h}p${out.why === "cpu" ? " (as fast as this computer can)" : out.why === "bandwidth" ? " (as much as the Wi-Fi allows)" : ""}` : ""}` : "waiting for the TV"}`; }
 setInterval(async () => { if (sender) { out = await sender.sent(); if (sender) paint(); } }, 2000);
 async function start() {
   let slug = $("slug").value.trim(), code = $("code").value.trim().toUpperCase();
@@ -224,7 +236,7 @@ async function start() {
 }
 function stop() { if (sender) sender.stop(); sender = null; try { lock && lock.release(); } catch (e) {} lock = null; $("live").hidden = true; $("go").textContent = "Start sending"; $("go").classList.add("go"); }
 $("on").onclick = () => open($("cam").disabled ? "" : $("cam").value); $("cam").onchange = () => open($("cam").value);
-$("size").onchange = () => { drops = []; if (stream) open($("cam").value); };
+$("size").onchange = () => { drops = []; keep(0); msg(""); if (stream) open($("cam").value); };
 $("f").onsubmit = (e) => { e.preventDefault(); sender ? stop() : start(); };
 document.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { $("name").value = b.dataset.n; if (sender) { stop(); if (stream) start(); } }));
 document.addEventListener("visibilitychange", async () => { if (!document.hidden && sender) try { lock = await navigator.wakeLock.request("screen"); } catch (e) {} });
