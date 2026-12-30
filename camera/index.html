@@ -112,7 +112,7 @@ function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
       const pc = new RTCPeerConnection({ iceServers: CAM_ICE }); peers[m.from] = pc;
       stream.getTracks().forEach((t) => pc.addTrack(t, stream));
       pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") drop(m.from); onChange && onChange(count()); };
-      try { const s = pc.getSenders()[0], pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; const h = stream.getVideoTracks()[0].getSettings().height || 720, top = !m.step && !apple ? 1080 : (m.step || 0) < 3 ? 720 : 540; pr.encodings[0].maxBitrate = 5000000; pr.encodings[0].maxFramerate = 30; pr.encodings[0].scaleResolutionDownBy = Math.max(1, h / top); await s.setParameters(pr); } catch (e) {}
+      try { const s = pc.getSenders()[0], pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; const h = stream.getVideoTracks()[0].getSettings().height || 720, top = !m.step && !apple ? 1080 : (m.step || 0) < 3 ? 720 : 540; pr.encodings[0].maxBitrate = 5000000; pr.encodings[0].maxFramerate = 30; pr.degradationPreference = "maintain-resolution"; /* a busy computer drops some motion instead of shrinking the picture: targets need to be sharp */ pr.encodings[0].scaleResolutionDownBy = Math.max(1, h / top); await s.setParameters(pr); } catch (e) {}
       await pc.setLocalDescription(await pc.createOffer()); await camIceDone(pc);
       ch.send({ k: "offer", from: id, to: m.from, sdp: pc.localDescription.sdp, codec: apple ? "H264" : "" });
     } else if (m.k === "answer" && m.to === id && peers[m.from]) { try { await peers[m.from].setRemoteDescription({ type: "answer", sdp: m.sdp }); } catch (e) { drop(m.from); } }
@@ -124,7 +124,8 @@ function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
     async swap(s) { stream = s; const t = s.getVideoTracks()[0]; for (const p of Object.values(peers)) { const x = p.getSenders()[0]; if (x) try { await x.replaceTrack(t); } catch (e) {} } }, // same screens, new picture (the camera was plugged back in)
     // What's really going out, and what's holding it back ("cpu" = this device can't keep up, "bandwidth" = the Wi-Fi). Struggling for 6 s = hand the work to the video chip (H.264).
     async sent() { let o = null; for (const p of Object.values(peers)) try { let r = null; const all = await p.getStats(); all.forEach((x) => { if (x.type === "outbound-rtp" && x.frameHeight) r = x; }); if (!r) continue;
-        const cd = all.get(r.codecId), codec = cd ? cd.mimeType.split("/")[1] : ""; p.slow = r.qualityLimitationReason === "cpu" ? (p.slow || 0) + 1 : 0; if (p.slow >= 3 && codec !== "H264") { p.slow = 0; await this.chip(p); }
+        const cd = all.get(r.codecId), codec = cd ? cd.mimeType.split("/")[1] : ""; p.slow = r.qualityLimitationReason === "cpu" ? (p.slow || 0) + 1 : 0; const tk = p.getSenders()[0].track; if (p.slow >= 2 && r.frameHeight < 500 && tk && tk.contentHint !== "detail") tk.contentHint = "detail"; // it shrank anyway: say it louder
+        if (p.slow >= 3 && codec !== "H264") { p.slow = 0; await this.chip(p); }
         if (!o || r.frameHeight > o.h) o = { w: r.frameWidth, h: r.frameHeight, fps: Math.round(r.framesPerSecond || 0), why: r.qualityLimitationReason || "none", codec, chip: !!r.powerEfficientEncoder, lag: null };
         if (p.lag != null) { const q = [r.totalPacketSendDelay || 0, r.packetsSent || 0], z = p.sd || [0, 0], w = q[1] > z[1] ? 1000 * (q[0] - z[0]) / (q[1] - z[1]) : 0; p.sd = q; o.lag = Math.max(o.lag || 0, Math.round(p.lag + w)); } } catch (e) {} return o; },
     async chip(p) { if (p.chipTried) return; p.chipTried = 1; try { const x = p.getSenders()[0], pr = x.getParameters(), c = (pr.codecs || []).find((k) => /h264/i.test(k.mimeType) && /packetization-mode=1/.test(k.sdpFmtpLine || "")) || (pr.codecs || []).find((k) => /h264/i.test(k.mimeType)); if (!c) return;
@@ -215,7 +216,7 @@ setInterval(() => { const v = $("vid"), h = $("help"); let t = "";
   if (dark === 0 && stream && !opening) try { localStorage.setItem("aia.camway2", String(way)); } catch (e) {}
   if (dark >= 2 && !wayDone && !BUILTIN.test(label)) { t = `<b>The picture is black.</b> Trying the camera another way (${way + 1} of ${WAYS.length - 1})…`; nextWay(); }
   else if (dark >= 3) t = `<b>The picture is black.</b> ${BUILTIN.test(label) ? "This is the computer's own camera. Pick your capture card in the Camera list." : "Close any other browser or app that's using this camera (quit Safari, Zoom, OBS), then click Look for cameras again. Also check that the camera is on and sending a picture."}`;
-  else if (out && out.why === "cpu" && out.h < 700) t = "<b>This computer is overloaded,</b> so the picture is small and may run behind. Quit other apps (Creative Cloud, QuickTime, other browsers), plug in the charger, and keep only this page open.";
+  else if (out && out.why === "cpu" && (out.h < 700 || out.fps < 10)) t = "<b>This computer is overloaded,</b> so the picture may be small, jumpy or behind. Quit other apps (Creative Cloud, QuickTime, other browsers), plug in the charger, and keep only this page open.";
   else if (alone >= 6) t = `<b>No scoreboard is connected yet.</b> The event and camera code here must match the app's Live tab exactly, and the scoreboard has to be opened with the camera link from that tab. Easiest: <a target="_blank" rel="noopener" href="/?t=${encodeURIComponent($("slug").value)}&tv=1&cam=${encodeURIComponent($("code").value)}">open the scoreboard with this camera</a>.`;
   if (h.dataset.t !== t) { h.dataset.t = t; h.innerHTML = t; h.hidden = !t; } }, 2000);
 async function open(id, trying) {
@@ -254,7 +255,7 @@ async function list(cur) {
   d.forEach((x, i) => { const o = document.createElement("option"); o.value = x.deviceId; o.textContent = x.label || "Camera " + (i + 1); o.selected = x.deviceId === cur; s.append(o); }); s.disabled = !d.length;
 }
 let screens = 0, out = null;
-function paint() { $("liveTxt").textContent = `LIVE · ${$("name").value.trim() || "Main camera"} · ${screens ? `on ${screens} screen${screens === 1 ? "" : "s"}${out ? ` · sending ${out.h}p${out.lag != null ? ` · ${out.lag < 950 ? "under 1 s" : (out.lag / 1000).toFixed(1) + " s"} behind` : ""}${out.why === "cpu" ? " · computer is overloaded" : out.why === "bandwidth" ? " (as much as the Wi-Fi allows)" : ""}` : ""}` : "waiting for the TV"}`; }
+function paint() { $("liveTxt").textContent = `LIVE · ${$("name").value.trim() || "Main camera"} · ${screens ? `on ${screens} screen${screens === 1 ? "" : "s"}${out ? ` · sending ${out.h}p${out.fps ? ` at ${out.fps}` : ""}${out.lag != null ? ` · ${out.lag < 950 ? "under 1 s" : (out.lag / 1000).toFixed(1) + " s"} behind` : ""}${out.why === "cpu" ? " · computer is overloaded" : out.why === "bandwidth" ? " (as much as the Wi-Fi allows)" : ""}` : ""}` : "waiting for the TV"}`; }
 setInterval(async () => { if (sender) { out = await sender.sent(); if (sender) paint(); } }, 2000);
 async function start() {
   let slug = $("slug").value.trim(), code = $("code").value.trim().toUpperCase();
