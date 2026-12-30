@@ -614,8 +614,8 @@ function camIceDone(pc, ms = 2500) {
 // The phone that films: says hello every 4 s and sends its video to each screen that asks (up to max screens).
 function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
   const id = camId(), peers = {}; let ch;
-  // Safari and iPhones have a video chip for H.264 but do VP8 the slow way, so they ask for H.264, at 720p (the most its usual H.264 level carries at 30 fps).
-  const apple = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
+  // Macs and iPhones have a video chip for H.264 but do VP8 the slow way (a 2016 MacBook in Chrome fell to 180p), so they ask for H.264, at 720p (the most its usual H.264 level carries at 30 fps).
+  const apple = /Macintosh|iPhone|iPad/.test(navigator.userAgent);
   const count = () => Object.values(peers).filter((p) => p.connectionState === "connected").length;
   let away = false; const hello = () => ch.send({ k: "cam", id, name, away });
   const drop = (v) => { const p = peers[v]; if (!p) return; try { p.close(); } catch (e) {} delete peers[v]; onChange && onChange(count()); };
@@ -627,7 +627,7 @@ function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
       const pc = new RTCPeerConnection({ iceServers: CAM_ICE }); peers[m.from] = pc;
       stream.getTracks().forEach((t) => pc.addTrack(t, stream));
       pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") drop(m.from); onChange && onChange(count()); };
-      try { const s = pc.getSenders()[0], pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; const h = stream.getVideoTracks()[0].getSettings().height || 720, top = !m.step && !apple ? 1080 : (m.step || 0) < 3 ? 720 : 540; pr.encodings[0].maxBitrate = 5000000; pr.encodings[0].scaleResolutionDownBy = Math.max(1, h / top); await s.setParameters(pr); } catch (e) {}
+      try { const s = pc.getSenders()[0], pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; const h = stream.getVideoTracks()[0].getSettings().height || 720, top = !m.step && !apple ? 1080 : (m.step || 0) < 3 ? 720 : 540; pr.encodings[0].maxBitrate = 5000000; pr.encodings[0].maxFramerate = 30; pr.encodings[0].scaleResolutionDownBy = Math.max(1, h / top); await s.setParameters(pr); } catch (e) {}
       await pc.setLocalDescription(await pc.createOffer()); await camIceDone(pc);
       ch.send({ k: "offer", from: id, to: m.from, sdp: pc.localDescription.sdp, codec: apple ? "H264" : "" });
     } else if (m.k === "answer" && m.to === id && peers[m.from]) { try { await peers[m.from].setRemoteDescription({ type: "answer", sdp: m.sdp }); } catch (e) { drop(m.from); } }
