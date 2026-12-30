@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://lkcvgpbqnutvpdfmitfn.supabase.co wss://lkcvgpbqnutvpdfmitfn.supabase.co; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<title>Laptop camera · Anchored In Archery</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#0d0b09;color:#efe3c8;font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+main{max-width:1180px;margin:0 auto;padding:20px;display:grid;gap:20px;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);align-items:start}
+@media (max-width:820px){main{grid-template-columns:1fr;padding:14px}}
+h1{font-size:22px;margin:0;color:#e2b04f}p{margin:0}.sub{color:#b9ad94;font-size:14px}
+#pic{position:relative;background:#000;border:1px solid #4a3a1c;border-radius:14px;overflow:hidden;aspect-ratio:16/9}
+#vid{width:100%;height:100%;object-fit:contain;display:block}
+#hint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#b9ad94}
+#live{position:absolute;left:12px;top:12px;background:rgba(0,0,0,.72);border-radius:999px;padding:6px 14px;font-weight:700}
+#live i{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ef4444;margin-right:8px}
+form{display:flex;flex-direction:column;gap:14px}
+label{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:14px}
+input,select,button{font:inherit;border-radius:10px;min-height:44px;padding:9px 12px}
+input,select{background:#1b1712;color:#efe3c8;border:1px solid #4a3a1c;width:100%}
+#code{text-transform:uppercase;letter-spacing:3px}
+button{border:1px solid #6b5426;background:#241d13;color:#efe3c8;font-weight:700;cursor:pointer}
+button.go{background:#e2b04f;color:#17120a;border-color:#e2b04f}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #7cc0ff;outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 90px}
+#msg{color:#ffb4a8;font-weight:600}#msg:empty{display:none}#res{font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<section style="display:grid;gap:10px">
+  <h1>Laptop camera</h1>
+  <p class="sub">Sends any camera plugged into this computer to the TV board: a GoPro or webcam by USB, or a cinema camera through an HDMI capture card.</p>
+  <div id="pic"><video id="vid" autoplay playsinline muted></video><div id="hint"><span>Click <b>Turn on the camera</b> and allow it when the browser asks.</span></div>
+    <div id="live" role="status" hidden><i></i><span id="liveTxt"></span></div></div>
+  <p class="sub" id="res"></p>
+</section>
+<form id="f">
+  <button type="button" id="on" class="go">Turn on the camera</button>
+  <label>Camera<select id="cam" disabled><option>Turn it on first</option></select></label>
+  <label>Event<input id="slug" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="from the Live tab"></label>
+  <label>Camera code<input id="code" autocomplete="off" spellcheck="false" maxlength="6" placeholder="6 characters"></label>
+  <label>Camera name<input id="name" maxlength="30" value="Main camera"></label>
+  <div class="row"><button type="button" data-n="Downrange">Downrange</button><button type="button" data-n="Shooting line">Shooting line</button></div>
+  <button id="go" class="go" disabled>Start sending</button>
+  <p id="msg" role="alert"></p>
+  <p class="sub">Keep this page open and visible. This computer and the TV need the same Wi-Fi, or run the TV board on this computer too, in its own window. Nothing is recorded and no sound is sent.</p>
+</form>
+</main>
+<script>
+const SB_URL = "https://lkcvgpbqnutvpdfmitfn.supabase.co", SB_KEY = "sb_publishable_GoO0wO3k4yjTuKeR1Mvxcg_wL5hIDeJ"; // the publishable key: safe in a browser
+/* CAMLINK START */
+const CAM_ICE = [{ urls: "stun:stun.cloudflare.com:3478" }];
+async function camTopic(slug, code) {
+  const s = String(slug || "").toLowerCase().trim() + "|" + String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return "apcam-" + [...new Uint8Array(h)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+// Minimal Supabase Realtime (Phoenix) client: join one broadcast channel, send and receive "sig" messages.
+function camChannel(url, key, topic, onMsg, onState) {
+  let ws, ref = 0, jref, hb, retry, ready = false, closed = false, queue = [];
+  const T = "realtime:" + topic;
+  const send = (p) => {
+    if (!ready || !ws || ws.readyState !== 1) { queue.push(p); if (queue.length > 50) queue.shift(); return; }
+    ws.send(JSON.stringify({ topic: T, event: "broadcast", payload: { type: "broadcast", event: "sig", payload: p }, ref: String(++ref), join_ref: jref }));
+  };
+  const open = () => {
+    ws = new WebSocket(url.replace(/^http/, "ws") + "/realtime/v1/websocket?apikey=" + encodeURIComponent(key) + "&vsn=1.0.0");
+    ws.onopen = () => {
+      jref = String(++ref);
+      ws.send(JSON.stringify({ topic: T, event: "phx_join", payload: { config: { broadcast: { self: false, ack: false }, presence: { key: "" }, private: false } }, ref: jref, join_ref: jref }));
+      clearInterval(hb); hb = setInterval(() => { try { ws.send(JSON.stringify({ topic: "phoenix", event: "heartbeat", payload: {}, ref: String(++ref) })); } catch (e) {} }, 25000);
+    };
+    ws.onmessage = (e) => {
+      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m.event === "phx_reply" && m.ref === jref) { ready = !!(m.payload && m.payload.status === "ok"); onState && onState(ready ? "on" : "error"); if (ready) { const w = queue; queue = []; w.forEach(send); } }
+      else if (m.event === "broadcast" && m.payload && m.payload.event === "sig") onMsg(m.payload.payload || {});
+    };
+    ws.onclose = () => { ready = false; clearInterval(hb); onState && onState("off"); if (!closed) retry = setTimeout(open, 3000); };
+    ws.onerror = () => {};
+  };
+  open();
+  return { send, close() { closed = true; clearTimeout(retry); clearInterval(hb); try { ws.close(); } catch (e) {} } };
+}
+const camId = () => Math.random().toString(36).slice(2, 10);
+function camIceDone(pc, ms = 2500) {
+  return new Promise((r) => { if (pc.iceGatheringState === "complete") return r(); const t = setTimeout(r, ms);
+    pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); r(); } }); });
+}
+// The phone that films: says hello every 4 s and sends its video to each screen that asks (up to max screens).
+function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
+  const id = camId(), peers = {}; let ch;
+  const count = () => Object.values(peers).filter((p) => p.connectionState === "connected").length;
+  const hello = () => ch.send({ k: "cam", id, name });
+  const drop = (v) => { const p = peers[v]; if (!p) return; try { p.close(); } catch (e) {} delete peers[v]; onChange && onChange(count()); };
+  ch = camChannel(url, key, topic, async (m) => {
+    if (m.k === "view") hello();
+    else if (m.k === "want" && m.to === id) {
+      if (peers[m.from]) drop(m.from);
+      if (Object.keys(peers).length >= max) return ch.send({ k: "full", from: id, to: m.from });
+      const pc = new RTCPeerConnection({ iceServers: CAM_ICE }); peers[m.from] = pc;
+      stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+      pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") drop(m.from); onChange && onChange(count()); };
+      try { const s = pc.getSenders()[0], pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; pr.encodings[0].maxBitrate = 2500000; await s.setParameters(pr); } catch (e) {}
+      await pc.setLocalDescription(await pc.createOffer()); await camIceDone(pc);
+      ch.send({ k: "offer", from: id, to: m.from, sdp: pc.localDescription.sdp });
+    } else if (m.k === "answer" && m.to === id && peers[m.from]) { try { await peers[m.from].setRemoteDescription({ type: "answer", sdp: m.sdp }); } catch (e) { drop(m.from); } }
+    else if (m.k === "bye" && peers[m.from]) drop(m.from);
+  }, (st) => { if (st === "on") hello(); });
+  const beat = setInterval(hello, 4000);
+  return { id, rename(n) { name = n; hello(); }, stop() { clearInterval(beat); ch.send({ k: "bye", from: id }); Object.keys(peers).forEach(drop); setTimeout(() => ch.close(), 300); } };
+}
+// The screen picks what it can play: try 0 = VP8 at 1.2 Mbps, 1 = H.264 at 0.8, 2 = VP8 at 0.4 (weak Wi-Fi or a slow TV browser). The cap goes in the answer, so older phone builds follow it too.
+const CAM_TRY = [["VP8", 1200], ["H264", 800], ["VP8", 400]];
+function camPrefer(pc, codec) {
+  try { const tr = pc.getTransceivers()[0], all = RTCRtpReceiver.getCapabilities("video").codecs, is = (c) => c.mimeType.toLowerCase() === "video/" + codec.toLowerCase();
+    if (all.some(is)) tr.setCodecPreferences([...all.filter(is), ...all.filter((c) => !is(c))]); } catch (e) {}
+}
+const camCap = (sdp, kbps) => sdp.replace(/^b=(AS|TIAS):.*\r?\n/gm, "").replace(/(m=video[^\n]*\n(?:i=[^\n]*\n)?(?:c=[^\n]*\n)?)/, `$1b=AS:${kbps}\r\nb=TIAS:${kbps * 1000}\r\n`);
+// A screen that lists cameras (and, when max > 0, connects to them): the TV board (role tv) or the director (role dir, max 0).
+function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
+  const id = camId(), cams = {}; let ch;
+  const emit = () => onCams && onCams(Object.values(cams).map((c) => ({ id: c.id, name: c.name, stream: c.stream || null, live: !!(c.stream && c.pc && c.pc.connectionState === "connected") })));
+  const drop = (c) => { if (c.pc) { try { c.pc.close(); } catch (e) {} } c.pc = null; c.stream = null; };
+  const want = (c) => { if (c.pc || c.full || Object.values(cams).filter((x) => x.pc).length >= max) return; c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id }); };
+  ch = camChannel(url, key, topic, async (m) => {
+    if (m.k === "cam") { const c = cams[m.id] = cams[m.id] || { id: m.id }; c.name = String(m.name || "Camera").slice(0, 40); c.seen = Date.now(); if (!c.pc && (!c.asked || Date.now() - c.asked > 8000)) want(c); emit(); }
+    else if (m.k === "offer" && m.to === id) {
+      const c = cams[m.from] = cams[m.from] || { id: m.from, name: "Camera", seen: Date.now() }; drop(c); c.frames = -1; c.moved = Date.now(); const [codec, kbps] = CAM_TRY[(c.tries || 0) % CAM_TRY.length];
+      const pc = c.pc = new RTCPeerConnection({ iceServers: CAM_ICE });
+      pc.ontrack = (e) => { c.stream = e.streams[0] || new MediaStream([e.track]); emit(); };
+      pc.onconnectionstatechange = () => { const s = pc.connectionState;
+        if (s === "failed" || s === "closed" || s === "disconnected") setTimeout(() => { if (c.pc === pc && pc.connectionState !== "connected") { drop(c); c.asked = 0; emit(); } }, s === "disconnected" ? 6000 : 0);
+        emit(); };
+      await pc.setRemoteDescription({ type: "offer", sdp: m.sdp }); camPrefer(pc, codec); await pc.setLocalDescription(await pc.createAnswer()); await camIceDone(pc);
+      if (c.pc !== pc) return;
+      ch.send({ k: "answer", from: id, to: m.from, sdp: camCap(pc.localDescription.sdp, kbps) });
+    } else if (m.k === "full" && m.to === id && cams[m.from]) cams[m.from].full = Date.now();
+    else if (m.k === "bye" && cams[m.from]) { drop(cams[m.from]); delete cams[m.from]; emit(); }
+    else if (m.k === "ctl" && onCtl) onCtl(m);
+  }, (st) => { if (st === "on") ch.send({ k: "view", from: id, role }); });
+  // frozen picture: connected, but no new frames for 5 s. Ask that phone again with the next, lighter setting.
+  const watch = async (c) => { const pc = c.pc; if (!pc || pc.connectionState !== "connected") return; let n = 0;
+    try { (await pc.getStats()).forEach((r) => { if (r.type === "inbound-rtp" && (r.kind || r.mediaType) === "video") n = Math.max(n, r.framesDecoded || 0); }); } catch (e) { return; }
+    if (c.pc !== pc) return; if (n !== c.frames) { c.frames = n; c.moved = Date.now(); return; }
+    if (Date.now() - c.moved > 5000) { c.tries = (c.tries || 0) + 1; c.moved = Date.now(); c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id }); } };
+  const tick = setInterval(() => { const now = Date.now(); Object.values(cams).forEach(watch);
+    Object.values(cams).forEach((c) => { if (now - c.seen > 15000) { drop(c); delete cams[c.id]; } else { if (c.full && now - c.full > 20000) c.full = 0; if (!c.pc && max > 0 && (!c.asked || now - c.asked > 8000)) want(c); } });
+    emit(); }, 3000);
+  return { id, send: (p) => ch.send(p), stop() { clearInterval(tick); ch.send({ k: "bye", from: id }); Object.values(cams).forEach(drop); setTimeout(() => ch.close(), 300); } };
+}
+/* CAMLINK END */
+const $ = (i) => document.getElementById(i), q = new URLSearchParams(location.search), msg = (t) => { $("msg").textContent = t || ""; };
+let stream = null, sender = null, lock = null;
+try { const s = JSON.parse(localStorage.getItem("aia.laptopcam") || "{}"); if (s.slug) $("slug").value = s.slug; if (s.code) $("code").value = s.code; if (s.name) $("name").value = s.name; } catch (e) {}
+if (q.get("t")) $("slug").value = q.get("t"); if (q.get("cam")) $("code").value = q.get("cam").toUpperCase();
+const stopTracks = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); };
+async function open(id) {
+  if (!navigator.mediaDevices) return msg("This browser can't use cameras. Try Chrome or Edge.");
+  const wasLive = !!sender; if (wasLive) stop(); stopTracks(); stream = null; $("go").disabled = true; msg("");
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...(id ? { deviceId: { exact: id } } : {}), width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } } });
+  } catch (e) {
+    return msg(e.name === "NotAllowedError" ? "The camera is blocked. Click the camera icon in the address bar and allow it." : e.name === "NotReadableError" ? "Another program is using that camera. Close it (OBS, Zoom, the camera's own app) and try again." : "No camera found. Check the cable and that the camera is on, then try again.");
+  }
+  const tr = stream.getVideoTracks()[0], st = tr.getSettings(); $("vid").srcObject = stream; $("vid").play().catch(() => {}); $("hint").hidden = true; $("on").textContent = "Look for cameras again"; $("on").classList.remove("go");
+  $("res").textContent = `${tr.label || "Camera"} · ${st.width}×${st.height}${st.frameRate ? " · " + Math.round(st.frameRate) + " fps" : ""}`;
+  tr.onended = () => { stop(); $("go").disabled = true; $("hint").hidden = false; $("hint").textContent = "The camera was unplugged or turned off."; msg("The camera stopped. Plug it back in and click Look for cameras again."); };
+  await list(st.deviceId); $("go").disabled = false; if (wasLive) start();
+}
+async function list(cur) {
+  const d = (await navigator.mediaDevices.enumerateDevices()).filter((x) => x.kind === "videoinput"), s = $("cam"); s.innerHTML = "";
+  d.forEach((x, i) => { const o = document.createElement("option"); o.value = x.deviceId; o.textContent = x.label || "Camera " + (i + 1); o.selected = x.deviceId === cur; s.append(o); }); s.disabled = !d.length;
+}
+async function start() {
+  let slug = $("slug").value.trim(), code = $("code").value.trim().toUpperCase();
+  if (/[?&]t=/.test(slug)) { try { const u = new URL(slug); code = (u.searchParams.get("cam") || code).toUpperCase(); slug = u.searchParams.get("t") || ""; } catch (e) {} } // the whole TV link works too
+  slug = slug.toLowerCase(); $("slug").value = slug; $("code").value = code;
+  const name = $("name").value.trim() || "Main camera";
+  if (!slug || !/^[A-Z2-9]{6}$/.test(code)) return msg("Type the event and the 6-character camera code. Both are in the app: Run a tournament, Live tab, Live cameras.");
+  if (!stream) return msg("Turn on the camera first."); msg("");
+  try { localStorage.setItem("aia.laptopcam", JSON.stringify({ slug, code, name })); } catch (e) {}
+  const show = (n) => { $("liveTxt").textContent = `LIVE · ${name} · ${n ? `on ${n} screen${n === 1 ? "" : "s"}` : "waiting for the TV"}`; };
+  sender = camSender({ url: SB_URL, key: SB_KEY, topic: await camTopic(slug, code), stream, name, max: 3, onChange: show });
+  show(0); $("live").hidden = false; $("go").textContent = "Stop sending"; $("go").classList.remove("go");
+  try { lock = await navigator.wakeLock.request("screen"); } catch (e) {}
+}
+function stop() { if (sender) sender.stop(); sender = null; try { lock && lock.release(); } catch (e) {} lock = null; $("live").hidden = true; $("go").textContent = "Start sending"; $("go").classList.add("go"); }
+$("on").onclick = () => open($("cam").disabled ? "" : $("cam").value); $("cam").onchange = () => open($("cam").value);
+$("f").onsubmit = (e) => { e.preventDefault(); sender ? stop() : start(); };
+document.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { $("name").value = b.dataset.n; if (sender) { stop(); start(); } }));
+document.addEventListener("visibilitychange", async () => { if (!document.hidden && sender) try { lock = await navigator.wakeLock.request("screen"); } catch (e) {} });
+if (navigator.mediaDevices) navigator.mediaDevices.addEventListener("devicechange", () => { if (stream) list(stream.getVideoTracks()[0].getSettings().deviceId); });
+addEventListener("pagehide", () => { if (sender) sender.stop(); });
+</script>
+</body>
+</html>
