@@ -621,6 +621,13 @@ function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
   const beat = setInterval(hello, 4000);
   return { id, rename(n) { name = n; hello(); }, stop() { clearInterval(beat); ch.send({ k: "bye", from: id }); Object.keys(peers).forEach(drop); setTimeout(() => ch.close(), 300); } };
 }
+// The screen picks what it can play: try 0 = VP8 at 1.2 Mbps, 1 = H.264 at 0.8, 2 = VP8 at 0.4 (weak Wi-Fi or a slow TV browser). The cap goes in the answer, so older phone builds follow it too.
+const CAM_TRY = [["VP8", 1200], ["H264", 800], ["VP8", 400]];
+function camPrefer(pc, codec) {
+  try { const tr = pc.getTransceivers()[0], all = RTCRtpReceiver.getCapabilities("video").codecs, is = (c) => c.mimeType.toLowerCase() === "video/" + codec.toLowerCase();
+    if (all.some(is)) tr.setCodecPreferences([...all.filter(is), ...all.filter((c) => !is(c))]); } catch (e) {}
+}
+const camCap = (sdp, kbps) => sdp.replace(/^b=(AS|TIAS):.*\r?\n/gm, "").replace(/(m=video[^\n]*\n(?:i=[^\n]*\n)?(?:c=[^\n]*\n)?)/, `$1b=AS:${kbps}\r\nb=TIAS:${kbps * 1000}\r\n`);
 // A screen that lists cameras (and, when max > 0, connects to them): the TV board (role tv) or the director (role dir, max 0).
 function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
   const id = camId(), cams = {}; let ch;
@@ -630,19 +637,25 @@ function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
   ch = camChannel(url, key, topic, async (m) => {
     if (m.k === "cam") { const c = cams[m.id] = cams[m.id] || { id: m.id }; c.name = String(m.name || "Camera").slice(0, 40); c.seen = Date.now(); if (!c.pc && (!c.asked || Date.now() - c.asked > 8000)) want(c); emit(); }
     else if (m.k === "offer" && m.to === id) {
-      const c = cams[m.from] = cams[m.from] || { id: m.from, name: "Camera", seen: Date.now() }; drop(c);
+      const c = cams[m.from] = cams[m.from] || { id: m.from, name: "Camera", seen: Date.now() }; drop(c); c.frames = -1; c.moved = Date.now(); const [codec, kbps] = CAM_TRY[(c.tries || 0) % CAM_TRY.length];
       const pc = c.pc = new RTCPeerConnection({ iceServers: CAM_ICE });
       pc.ontrack = (e) => { c.stream = e.streams[0] || new MediaStream([e.track]); emit(); };
       pc.onconnectionstatechange = () => { const s = pc.connectionState;
         if (s === "failed" || s === "closed" || s === "disconnected") setTimeout(() => { if (c.pc === pc && pc.connectionState !== "connected") { drop(c); c.asked = 0; emit(); } }, s === "disconnected" ? 6000 : 0);
         emit(); };
-      await pc.setRemoteDescription({ type: "offer", sdp: m.sdp }); await pc.setLocalDescription(await pc.createAnswer()); await camIceDone(pc);
-      ch.send({ k: "answer", from: id, to: m.from, sdp: pc.localDescription.sdp });
+      await pc.setRemoteDescription({ type: "offer", sdp: m.sdp }); camPrefer(pc, codec); await pc.setLocalDescription(await pc.createAnswer()); await camIceDone(pc);
+      if (c.pc !== pc) return;
+      ch.send({ k: "answer", from: id, to: m.from, sdp: camCap(pc.localDescription.sdp, kbps) });
     } else if (m.k === "full" && m.to === id && cams[m.from]) cams[m.from].full = Date.now();
     else if (m.k === "bye" && cams[m.from]) { drop(cams[m.from]); delete cams[m.from]; emit(); }
     else if (m.k === "ctl" && onCtl) onCtl(m);
   }, (st) => { if (st === "on") ch.send({ k: "view", from: id, role }); });
-  const tick = setInterval(() => { const now = Date.now();
+  // frozen picture: connected, but no new frames for 5 s. Ask that phone again with the next, lighter setting.
+  const watch = async (c) => { const pc = c.pc; if (!pc || pc.connectionState !== "connected") return; let n = 0;
+    try { (await pc.getStats()).forEach((r) => { if (r.type === "inbound-rtp" && (r.kind || r.mediaType) === "video") n = Math.max(n, r.framesDecoded || 0); }); } catch (e) { return; }
+    if (c.pc !== pc) return; if (n !== c.frames) { c.frames = n; c.moved = Date.now(); return; }
+    if (Date.now() - c.moved > 5000) { c.tries = (c.tries || 0) + 1; c.moved = Date.now(); c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id }); } };
+  const tick = setInterval(() => { const now = Date.now(); Object.values(cams).forEach(watch);
     Object.values(cams).forEach((c) => { if (now - c.seen > 15000) { drop(c); delete cams[c.id]; } else { if (c.full && now - c.full > 20000) c.full = 0; if (!c.pc && max > 0 && (!c.asked || now - c.asked > 8000)) want(c); } });
     emit(); }, 3000);
   return { id, send: (p) => ch.send(p), stop() { clearInterval(tick); ch.send({ k: "bye", from: id }); Object.values(cams).forEach(drop); setTimeout(() => ch.close(), 300); } };
