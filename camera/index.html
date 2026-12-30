@@ -115,7 +115,9 @@ function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
     else if (m.k === "bye" && peers[m.from]) drop(m.from);
   }, (st) => { if (st === "on") hello(); });
   const beat = setInterval(hello, 4000);
-  return { id, rename(n) { name = n; hello(); }, stop() { clearInterval(beat); ch.send({ k: "bye", from: id }); Object.keys(peers).forEach(drop); setTimeout(() => ch.close(), 300); } };
+  return { id, rename(n) { name = n; hello(); },
+    async swap(s) { stream = s; const t = s.getVideoTracks()[0]; for (const p of Object.values(peers)) { const x = p.getSenders()[0]; if (x) try { await x.replaceTrack(t); } catch (e) {} } }, // same screens, new picture (the camera was plugged back in)
+    stop() { clearInterval(beat); ch.send({ k: "bye", from: id }); Object.keys(peers).forEach(drop); setTimeout(() => ch.close(), 300); } };
 }
 // The screen picks what it can play: try 0 = VP8 at 1.2 Mbps, 1 = H.264 at 0.8, 2 = VP8 at 0.4 (weak Wi-Fi or a slow TV browser). The cap goes in the answer, so older phone builds follow it too.
 const CAM_TRY = [["VP8", 1200], ["H264", 800], ["VP8", 400]];
@@ -127,17 +129,18 @@ const camCap = (sdp, kbps) => sdp.replace(/^b=(AS|TIAS):.*\r?\n/gm, "").replace(
 // A screen that lists cameras (and, when max > 0, connects to them): the TV board (role tv) or the director (role dir, max 0).
 function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
   const id = camId(), cams = {}; let ch;
-  const emit = () => onCams && onCams(Object.values(cams).map((c) => ({ id: c.id, name: c.name, stream: c.stream || null, live: !!(c.stream && c.pc && c.pc.connectionState === "connected") })));
+  const emit = () => onCams && onCams(Object.values(cams).map((c) => ({ id: c.id, name: c.name, stream: c.stream || null, fails: c.fails || 0, live: !!(c.stream && c.pc && c.pc.connectionState === "connected") })));
   const drop = (c) => { if (c.pc) { try { c.pc.close(); } catch (e) {} } c.pc = null; c.stream = null; };
   const want = (c) => { if (c.pc || c.full || Object.values(cams).filter((x) => x.pc).length >= max) return; c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id }); };
   ch = camChannel(url, key, topic, async (m) => {
     if (m.k === "cam") { const c = cams[m.id] = cams[m.id] || { id: m.id }; c.name = String(m.name || "Camera").slice(0, 40); c.seen = Date.now(); if (!c.pc && (!c.asked || Date.now() - c.asked > 8000)) want(c); emit(); }
     else if (m.k === "offer" && m.to === id) {
-      const c = cams[m.from] = cams[m.from] || { id: m.from, name: "Camera", seen: Date.now() }; drop(c); c.frames = -1; c.moved = Date.now(); const [codec, kbps] = CAM_TRY[(c.tries || 0) % CAM_TRY.length];
+      const c = cams[m.from] = cams[m.from] || { id: m.from, name: "Camera", seen: Date.now() }; drop(c); c.frames = -1; c.moved = c.since = Date.now(); const [codec, kbps] = CAM_TRY[(c.tries || 0) % CAM_TRY.length];
       const pc = c.pc = new RTCPeerConnection({ iceServers: CAM_ICE });
       pc.ontrack = (e) => { c.stream = e.streams[0] || new MediaStream([e.track]); emit(); };
       pc.onconnectionstatechange = () => { const s = pc.connectionState;
         if (s === "failed" || s === "closed" || s === "disconnected") setTimeout(() => { if (c.pc === pc && pc.connectionState !== "connected") { drop(c); c.asked = 0; emit(); } }, s === "disconnected" ? 6000 : 0);
+        if (s === "connected") c.fails = 0; else if (s === "failed") c.fails = (c.fails || 0) + 1;
         emit(); };
       await pc.setRemoteDescription({ type: "offer", sdp: m.sdp }); camPrefer(pc, codec); await pc.setLocalDescription(await pc.createAnswer()); await camIceDone(pc);
       if (c.pc !== pc) return;
@@ -147,7 +150,8 @@ function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
     else if (m.k === "ctl" && onCtl) onCtl(m);
   }, (st) => { if (st === "on") ch.send({ k: "view", from: id, role }); });
   // frozen picture: connected, but no new frames for 5 s. Ask that phone again with the next, lighter setting.
-  const watch = async (c) => { const pc = c.pc; if (!pc || pc.connectionState !== "connected") return; let n = 0;
+  const watch = async (c) => { const pc = c.pc; if (!pc) return; let n = 0;
+    if (pc.connectionState !== "connected") { if (/new|connecting/.test(pc.connectionState) && Date.now() - c.since > 14000) { c.fails = (c.fails || 0) + 1; drop(c); c.asked = 0; } return; } // never got through: ask again
     try { (await pc.getStats()).forEach((r) => { if (r.type === "inbound-rtp" && (r.kind || r.mediaType) === "video") n = Math.max(n, r.framesDecoded || 0); }); } catch (e) { return; }
     if (c.pc !== pc) return; if (n !== c.frames) { c.frames = n; c.moved = Date.now(); return; }
     if (Date.now() - c.moved > 5000) { c.tries = (c.tries || 0) + 1; c.moved = Date.now(); c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id }); } };
@@ -161,20 +165,35 @@ const $ = (i) => document.getElementById(i), q = new URLSearchParams(location.se
 let stream = null, sender = null, lock = null;
 try { const s = JSON.parse(localStorage.getItem("aia.laptopcam") || "{}"); if (s.slug) $("slug").value = s.slug; if (s.code) $("code").value = s.code; if (s.name) $("name").value = s.name; } catch (e) {}
 if (q.get("t")) $("slug").value = q.get("t"); if (q.get("cam")) $("code").value = q.get("cam").toUpperCase();
-const stopTracks = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); };
+const stopTracks = () => { if (stream) stream.getTracks().forEach((t) => { t.onended = null; t.stop(); }); };
+let label = "", back = 0, drops = [], opening = false;
+// 720p is plenty for the TV and asks much less of the USB port than 1080p; after repeated drops it asks for even less.
+const ask = (id) => navigator.mediaDevices.getUserMedia({ audio: false, video: { ...(id ? { deviceId: { exact: id } } : {}), width: { ideal: drops.length > 2 ? 960 : 1280 }, height: { ideal: drops.length > 2 ? 540 : 720 }, frameRate: { ideal: 30 } } });
 async function open(id) {
   if (!navigator.mediaDevices) return msg("This browser can't use cameras. Try Chrome or Edge.");
-  const wasLive = !!sender; if (wasLive) stop(); stopTracks(); stream = null; $("go").disabled = true; msg("");
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...(id ? { deviceId: { exact: id } } : {}), width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } } });
-  } catch (e) {
-    return msg(e.name === "NotAllowedError" ? "The camera is blocked. Click the camera icon in the address bar and allow it." : e.name === "NotReadableError" ? "Another program is using that camera. Close it (OBS, Zoom, the camera's own app) and try again." : "No camera found. Check the cable and that the camera is on, then try again.");
+  if (opening) return; opening = true; clearTimeout(back); back = 0; stopTracks(); stream = null; $("go").disabled = !sender; msg("");
+  try { await use(await ask(id)); } catch (e) {
+    msg(e.name === "NotAllowedError" ? "The camera is blocked. Click the camera icon in the address bar and allow it." : e.name === "NotReadableError" ? "Another program is using that camera. Close it (OBS, Zoom, the camera's own app) and try again." : "No camera found. Check the cable and that the camera is on, then try again.");
+    if (sender && e.name !== "NotAllowedError") retry();
   }
-  const tr = stream.getVideoTracks()[0], st = tr.getSettings(); $("vid").srcObject = stream; $("vid").play().catch(() => {}); $("hint").hidden = true; $("on").textContent = "Look for cameras again"; $("on").classList.remove("go");
-  $("res").textContent = `${tr.label || "Camera"} · ${st.width}×${st.height}${st.frameRate ? " · " + Math.round(st.frameRate) + " fps" : ""}`;
-  tr.onended = () => { stop(); $("go").disabled = true; $("hint").hidden = false; $("hint").textContent = "The camera was unplugged or turned off."; msg("The camera stopped. Plug it back in and click Look for cameras again."); };
-  await list(st.deviceId); $("go").disabled = false; if (wasLive) start();
+  opening = false;
 }
+async function use(s) {
+  stream = s; const tr = s.getVideoTracks()[0], st = tr.getSettings(); label = tr.label;
+  $("vid").srcObject = s; $("vid").play().catch(() => {}); $("hint").hidden = true; $("on").textContent = "Look for cameras again"; $("on").classList.remove("go");
+  $("res").textContent = `${tr.label || "Camera"} · ${st.width}×${st.height}${st.frameRate ? " · " + Math.round(st.frameRate) + " fps" : ""}`;
+  tr.onended = lost; if (sender) await sender.swap(s); await list(st.deviceId); $("go").disabled = false;
+}
+// The computer lost the camera (a loose plug, a hub, or the card restarting itself). Keep the TV link open and get the picture back by itself.
+function lost() {
+  const now = Date.now(); drops = drops.filter((t) => now - t < 300000); drops.push(now);
+  $("hint").hidden = false; $("hint").textContent = "The computer lost the camera. Getting it back…";
+  msg(drops.length > 1 ? `The camera has dropped out ${drops.length} times. Plug the capture card straight into the computer (no hub), try another USB port or cable, and close other camera apps.` : ""); retry();
+}
+function retry() { clearTimeout(back); back = setTimeout(async () => {
+  if (opening) return retry(); opening = true;
+  try { const d = (await navigator.mediaDevices.enumerateDevices()).filter((x) => x.kind === "videoinput"), c = d.find((x) => x.label && x.label === label); if (!c) throw 0; stopTracks(); await use(await ask(c.deviceId)); back = 0; } catch (e) { opening = false; return retry(); }
+  opening = false; }, 1200); }
 async function list(cur) {
   const d = (await navigator.mediaDevices.enumerateDevices()).filter((x) => x.kind === "videoinput"), s = $("cam"); s.innerHTML = "";
   d.forEach((x, i) => { const o = document.createElement("option"); o.value = x.deviceId; o.textContent = x.label || "Camera " + (i + 1); o.selected = x.deviceId === cur; s.append(o); }); s.disabled = !d.length;
@@ -195,9 +214,9 @@ async function start() {
 function stop() { if (sender) sender.stop(); sender = null; try { lock && lock.release(); } catch (e) {} lock = null; $("live").hidden = true; $("go").textContent = "Start sending"; $("go").classList.add("go"); }
 $("on").onclick = () => open($("cam").disabled ? "" : $("cam").value); $("cam").onchange = () => open($("cam").value);
 $("f").onsubmit = (e) => { e.preventDefault(); sender ? stop() : start(); };
-document.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { $("name").value = b.dataset.n; if (sender) { stop(); start(); } }));
+document.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { $("name").value = b.dataset.n; if (sender) { stop(); if (stream) start(); } }));
 document.addEventListener("visibilitychange", async () => { if (!document.hidden && sender) try { lock = await navigator.wakeLock.request("screen"); } catch (e) {} });
-if (navigator.mediaDevices) navigator.mediaDevices.addEventListener("devicechange", () => { if (stream) list(stream.getVideoTracks()[0].getSettings().deviceId); });
+if (navigator.mediaDevices) navigator.mediaDevices.addEventListener("devicechange", () => { if (stream && stream.getVideoTracks()[0].readyState === "live") list(stream.getVideoTracks()[0].getSettings().deviceId); });
 addEventListener("pagehide", () => { if (sender) sender.stop(); });
 </script>
 </body>

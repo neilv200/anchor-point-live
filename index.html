@@ -49,7 +49,7 @@ html:not(.roll) body{padding-bottom:calc(var(--stripH) + var(--barH))}
 .cbox video{width:100%;height:100%;display:block;object-fit:cover;background:#000}
 .cbox .lbl{position:absolute;left:10px;top:8px;background:rgba(0,0,0,.62);color:#fff;font-weight:700;padding:3px 12px;border-radius:999px;font-size:clamp(12px,1vw,20px);font-family:Inter,system-ui,sans-serif}
 .cbox .lbl i{display:inline-block;width:.6em;height:.6em;border-radius:50%;background:#ef4444;margin-right:.45em}
-.cbox .wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.75);font:600 clamp(13px,1.2vw,22px) Inter,system-ui,sans-serif;text-align:center;padding:10px}
+.cbox .wait,#cams .wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.75);font:600 clamp(13px,1.2vw,22px) Inter,system-ui,sans-serif;text-align:center;padding:10px}
 #cmid{min-width:0;overflow:hidden;background:rgba(14,16,20,.92);color:#fff;border:2px solid var(--gold);border-radius:16px;padding:12px 18px;font-family:Inter,system-ui,sans-serif;font-size:clamp(13px,1.15vw,24px)}
 #cmid.spon{background:#fff;display:flex;align-items:center;justify-content:center;padding:2vh 2vw}
 #cmid.spon img{max-width:100%;max-height:100%;object-fit:contain}
@@ -619,7 +619,9 @@ function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
     else if (m.k === "bye" && peers[m.from]) drop(m.from);
   }, (st) => { if (st === "on") hello(); });
   const beat = setInterval(hello, 4000);
-  return { id, rename(n) { name = n; hello(); }, stop() { clearInterval(beat); ch.send({ k: "bye", from: id }); Object.keys(peers).forEach(drop); setTimeout(() => ch.close(), 300); } };
+  return { id, rename(n) { name = n; hello(); },
+    async swap(s) { stream = s; const t = s.getVideoTracks()[0]; for (const p of Object.values(peers)) { const x = p.getSenders()[0]; if (x) try { await x.replaceTrack(t); } catch (e) {} } }, // same screens, new picture (the camera was plugged back in)
+    stop() { clearInterval(beat); ch.send({ k: "bye", from: id }); Object.keys(peers).forEach(drop); setTimeout(() => ch.close(), 300); } };
 }
 // The screen picks what it can play: try 0 = VP8 at 1.2 Mbps, 1 = H.264 at 0.8, 2 = VP8 at 0.4 (weak Wi-Fi or a slow TV browser). The cap goes in the answer, so older phone builds follow it too.
 const CAM_TRY = [["VP8", 1200], ["H264", 800], ["VP8", 400]];
@@ -631,17 +633,18 @@ const camCap = (sdp, kbps) => sdp.replace(/^b=(AS|TIAS):.*\r?\n/gm, "").replace(
 // A screen that lists cameras (and, when max > 0, connects to them): the TV board (role tv) or the director (role dir, max 0).
 function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
   const id = camId(), cams = {}; let ch;
-  const emit = () => onCams && onCams(Object.values(cams).map((c) => ({ id: c.id, name: c.name, stream: c.stream || null, live: !!(c.stream && c.pc && c.pc.connectionState === "connected") })));
+  const emit = () => onCams && onCams(Object.values(cams).map((c) => ({ id: c.id, name: c.name, stream: c.stream || null, fails: c.fails || 0, live: !!(c.stream && c.pc && c.pc.connectionState === "connected") })));
   const drop = (c) => { if (c.pc) { try { c.pc.close(); } catch (e) {} } c.pc = null; c.stream = null; };
   const want = (c) => { if (c.pc || c.full || Object.values(cams).filter((x) => x.pc).length >= max) return; c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id }); };
   ch = camChannel(url, key, topic, async (m) => {
     if (m.k === "cam") { const c = cams[m.id] = cams[m.id] || { id: m.id }; c.name = String(m.name || "Camera").slice(0, 40); c.seen = Date.now(); if (!c.pc && (!c.asked || Date.now() - c.asked > 8000)) want(c); emit(); }
     else if (m.k === "offer" && m.to === id) {
-      const c = cams[m.from] = cams[m.from] || { id: m.from, name: "Camera", seen: Date.now() }; drop(c); c.frames = -1; c.moved = Date.now(); const [codec, kbps] = CAM_TRY[(c.tries || 0) % CAM_TRY.length];
+      const c = cams[m.from] = cams[m.from] || { id: m.from, name: "Camera", seen: Date.now() }; drop(c); c.frames = -1; c.moved = c.since = Date.now(); const [codec, kbps] = CAM_TRY[(c.tries || 0) % CAM_TRY.length];
       const pc = c.pc = new RTCPeerConnection({ iceServers: CAM_ICE });
       pc.ontrack = (e) => { c.stream = e.streams[0] || new MediaStream([e.track]); emit(); };
       pc.onconnectionstatechange = () => { const s = pc.connectionState;
         if (s === "failed" || s === "closed" || s === "disconnected") setTimeout(() => { if (c.pc === pc && pc.connectionState !== "connected") { drop(c); c.asked = 0; emit(); } }, s === "disconnected" ? 6000 : 0);
+        if (s === "connected") c.fails = 0; else if (s === "failed") c.fails = (c.fails || 0) + 1;
         emit(); };
       await pc.setRemoteDescription({ type: "offer", sdp: m.sdp }); camPrefer(pc, codec); await pc.setLocalDescription(await pc.createAnswer()); await camIceDone(pc);
       if (c.pc !== pc) return;
@@ -651,7 +654,8 @@ function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
     else if (m.k === "ctl" && onCtl) onCtl(m);
   }, (st) => { if (st === "on") ch.send({ k: "view", from: id, role }); });
   // frozen picture: connected, but no new frames for 5 s. Ask that phone again with the next, lighter setting.
-  const watch = async (c) => { const pc = c.pc; if (!pc || pc.connectionState !== "connected") return; let n = 0;
+  const watch = async (c) => { const pc = c.pc; if (!pc) return; let n = 0;
+    if (pc.connectionState !== "connected") { if (/new|connecting/.test(pc.connectionState) && Date.now() - c.since > 14000) { c.fails = (c.fails || 0) + 1; drop(c); c.asked = 0; } return; } // never got through: ask again
     try { (await pc.getStats()).forEach((r) => { if (r.type === "inbound-rtp" && (r.kind || r.mediaType) === "video") n = Math.max(n, r.framesDecoded || 0); }); } catch (e) { return; }
     if (c.pc !== pc) return; if (n !== c.frames) { c.frames = n; c.moved = Date.now(); return; }
     if (Date.now() - c.moved > 5000) { c.tries = (c.tries || 0) + 1; c.moved = Date.now(); c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id }); } };
@@ -755,11 +759,24 @@ function pickSlots(live) {
   if (!b) b = live.find((c) => c !== a) || null;
   return [a, b];
 }
+// A camera's name used to show over a black box before any picture had arrived. Now the box says what it's waiting for.
+let camTap = false;
+function camPlay(v) { const p = v.play(); if (p) p.then(() => { camTap = false; camNotes(); }).catch((e) => { if (e.name === "NotAllowedError") { camTap = true; camNotes(); } }); }
+document.addEventListener("click", () => { if (camTap) document.querySelectorAll("#camz video,#cams video").forEach((v) => camPlay(v)); });
+function camNotes() {
+  document.querySelectorAll("#camz .cbox,#cams").forEach((el) => { const v = el.querySelector("video"); if (!v) return;
+    const cam = CAMS.list.find((c) => c.stream && c.stream === v.srcObject), has = v.videoWidth > 0 && v.readyState >= 2 && !v.paused; let n = el.querySelector(".cnote");
+    if (!cam || has) { if (n) n.remove(); return; }
+    if (!n) { n = document.createElement("div"); n.className = "wait cnote"; el.appendChild(n); }
+    const t = camTap ? "Tap here to show the video" : cam.fails ? `Can't get the picture from ${cam.name}. Put this screen and the camera on the same Wi-Fi (not cellular). Still trying…` : `Connecting to ${cam.name}…`;
+    if (n.textContent !== t) n.textContent = t; });
+}
+setInterval(camNotes, 700);
 function fillBox(el, cam, label) {
-  if (!cam) { if (el.dataset.id !== "none") { el.innerHTML = `<div class="wait">${esc(label)}<br>waiting for a camera…</div>`; el.dataset.id = "none"; } return; }
+  if (!cam) { const bad = CAMS.list.some((c) => c.fails); if (el.dataset.id !== "none" || el.dataset.bad !== String(bad)) { el.dataset.bad = bad; el.innerHTML = `<div class="wait">${esc(label)}<br>${CAMS.list.some((c) => c.fails) ? "A camera is on, but this screen can't reach it.<br>Put both on the same Wi-Fi (not cellular). Still trying…" : "waiting for a camera…"}</div>`; el.dataset.id = "none"; } return; }
   if (el.dataset.id !== cam.id) { el.innerHTML = ""; const v = document.createElement("video"); v.autoplay = v.muted = v.playsInline = true; el.appendChild(v);
     el.insertAdjacentHTML("beforeend", `<div class="lbl"><i></i>${esc(cam.name)}</div>`); el.dataset.id = cam.id; }
-  const v = el.querySelector("video"); if (v.srcObject !== cam.stream) { v.srcObject = cam.stream; v.play().catch(() => {}); }
+  const v = el.querySelector("video"); if (v.srcObject !== cam.stream) { v.srcObject = cam.stream; camPlay(v); }
 }
 function camRender() {
   const body = document.body, root = document.documentElement, live = CAMS.list.filter((c) => c.stream);
@@ -772,7 +789,7 @@ function camRender() {
   if (lay === "video") {
     body.classList.add("lay-video");
     const main = a || live[0], v = document.getElementById("camMain");
-    if (CAMS.shown !== main.id || v.srcObject !== main.stream) { v.srcObject = main.stream; CAMS.shown = main.id; v.play().catch(() => {}); }
+    if (CAMS.shown !== main.id || v.srcObject !== main.stream) { v.srcObject = main.stream; CAMS.shown = main.id; camPlay(v); }
     document.getElementById("camLbl").innerHTML = `<i></i>${esc(main.name)}`;
     const th = document.getElementById("camThumbs"), others = live.filter((c) => c !== main), have = [...th.children].map((d) => d.dataset.id).join();
     if (have !== others.map((c) => c.id).join()) { th.innerHTML = ""; others.forEach((c) => { const d = document.createElement("div"); d.dataset.id = c.id; const tv = document.createElement("video"); tv.autoplay = tv.muted = tv.playsInline = true; tv.srcObject = c.stream; d.appendChild(tv); d.insertAdjacentHTML("beforeend", `<span>${esc(c.name)}</span>`); th.appendChild(d); tv.play().catch(() => {}); }); }
