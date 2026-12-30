@@ -622,7 +622,7 @@ function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
       const pc = new RTCPeerConnection({ iceServers: CAM_ICE }); peers[m.from] = pc;
       stream.getTracks().forEach((t) => pc.addTrack(t, stream));
       pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") drop(m.from); onChange && onChange(count()); };
-      try { const s = pc.getSenders()[0], pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; pr.encodings[0].maxBitrate = 2500000; await s.setParameters(pr); } catch (e) {}
+      try { const s = pc.getSenders()[0], pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; const h = stream.getVideoTracks()[0].getSettings().height || 720, top = !m.step ? 1080 : m.step < 3 ? 720 : 540; pr.encodings[0].maxBitrate = 5000000; pr.encodings[0].scaleResolutionDownBy = Math.max(1, h / top); await s.setParameters(pr); } catch (e) {}
       await pc.setLocalDescription(await pc.createOffer()); await camIceDone(pc);
       ch.send({ k: "offer", from: id, to: m.from, sdp: pc.localDescription.sdp });
     } else if (m.k === "answer" && m.to === id && peers[m.from]) { try { await peers[m.from].setRemoteDescription({ type: "answer", sdp: m.sdp }); } catch (e) { drop(m.from); } }
@@ -631,21 +631,26 @@ function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
   const beat = setInterval(hello, 4000);
   return { id, rename(n) { name = n; hello(); }, away(v) { away = !!v; hello(); }, // away = the camera dropped out for a moment, so screens wait instead of asking for a lighter picture
     async swap(s) { stream = s; const t = s.getVideoTracks()[0]; for (const p of Object.values(peers)) { const x = p.getSenders()[0]; if (x) try { await x.replaceTrack(t); } catch (e) {} } }, // same screens, new picture (the camera was plugged back in)
+    async sent() { let h = 0, w = 0; for (const p of Object.values(peers)) try { (await p.getStats()).forEach((r) => { if (r.type === "outbound-rtp" && r.frameHeight > h) { h = r.frameHeight; w = r.frameWidth; } }); } catch (e) {} return h ? [w, h] : null; }, // the size really going out
     stop() { clearInterval(beat); ch.send({ k: "bye", from: id }); Object.keys(peers).forEach(drop); setTimeout(() => ch.close(), 300); } };
 }
-// The screen picks what it can play: VP8 at 2.5 Mbps first (sharp), then lighter each time the picture freezes: 1.2, H.264 at 0.8, 0.4 (weak Wi-Fi or a slow TV browser). The cap goes in the answer, so older phone builds follow it too.
-const CAM_TRY = [["VP8", 2500], ["VP8", 1200], ["H264", 800], ["VP8", 400]];
+// The screen picks what it can play: VP8 at 5 Mbps and up to 1080p first (sharp), then 720p and lighter each time the picture freezes: 2.5, 1.2, H.264 at 0.8, 0.4 (weak Wi-Fi or a slow TV browser). The cap goes in the answer, so older phone builds follow it too.
+const CAM_TRY = [["VP8", 5000], ["VP8", 2500], ["VP8", 1200], ["H264", 800], ["VP8", 400]];
 function camPrefer(pc, codec) {
   try { const tr = pc.getTransceivers()[0], all = RTCRtpReceiver.getCapabilities("video").codecs, is = (c) => c.mimeType.toLowerCase() === "video/" + codec.toLowerCase();
     if (all.some(is)) tr.setCodecPreferences([...all.filter(is), ...all.filter((c) => !is(c))]); } catch (e) {}
 }
-const camCap = (sdp, kbps) => sdp.replace(/^b=(AS|TIAS):.*\r?\n/gm, "").replace(/(m=video[^\n]*\n(?:i=[^\n]*\n)?(?:c=[^\n]*\n)?)/, `$1b=AS:${kbps}\r\nb=TIAS:${kbps * 1000}\r\n`);
+// Browsers start a call at 300 kbps and take 20+ seconds to climb to full size. This tells the camera to start high; it still backs off on weak Wi-Fi.
+const camStartHigh = (sdp, kbps) => { const m = /m=video \d+ \S+ ([\d ]+)/.exec(sdp); if (!m) return sdp; const g = "x-google-start-bitrate=" + Math.round(kbps * 0.7);
+  return m[1].trim().split(" ").reduce((t, pt) => { if (!new RegExp(`a=rtpmap:${pt} (VP8|VP9|H264|AV1)/`, "i").test(t)) return t;
+    const f = new RegExp(`(a=fmtp:${pt} [^\\r\\n]*)`); return f.test(t) ? t.replace(f, `$1;${g}`) : t.replace(new RegExp(`(a=rtpmap:${pt} [^\\r\\n]*\\r?\\n)`), `$1a=fmtp:${pt} ${g}\r\n`); }, sdp); };
+const camCap = (sdp, kbps) => camStartHigh(sdp, kbps).replace(/^b=(AS|TIAS):.*\r?\n/gm, "").replace(/(m=video[^\n]*\n(?:i=[^\n]*\n)?(?:c=[^\n]*\n)?)/, `$1b=AS:${kbps}\r\nb=TIAS:${kbps * 1000}\r\n`);
 // A screen that lists cameras (and, when max > 0, connects to them): the TV board (role tv) or the director (role dir, max 0).
 function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
   const id = camId(), cams = {}; let ch;
   const emit = () => onCams && onCams(Object.values(cams).map((c) => ({ id: c.id, name: c.name, stream: c.stream || null, fails: c.fails || 0, live: !!(c.stream && c.pc && c.pc.connectionState === "connected") })));
   const drop = (c) => { if (c.pc) { try { c.pc.close(); } catch (e) {} } c.pc = null; c.stream = null; };
-  const want = (c) => { if (c.pc || c.full || Object.values(cams).filter((x) => x.pc).length >= max) return; c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id }); };
+  const want = (c) => { if (c.pc || c.full || Object.values(cams).filter((x) => x.pc).length >= max) return; c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id, step: (c.tries || 0) % CAM_TRY.length }); };
   ch = camChannel(url, key, topic, async (m) => {
     if (m.k === "cam") { const c = cams[m.id] = cams[m.id] || { id: m.id }; c.name = String(m.name || "Camera").slice(0, 40); c.seen = Date.now(); c.away = !!m.away; if (!c.pc && (!c.asked || Date.now() - c.asked > 8000)) want(c); emit(); }
     else if (m.k === "offer" && m.to === id) {
@@ -668,7 +673,7 @@ function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
     if (pc.connectionState !== "connected") { if (/new|connecting/.test(pc.connectionState) && Date.now() - c.since > 14000) { c.fails = (c.fails || 0) + 1; drop(c); c.asked = 0; } return; } // never got through: ask again
     try { (await pc.getStats()).forEach((r) => { if (r.type === "inbound-rtp" && (r.kind || r.mediaType) === "video") n = Math.max(n, r.framesDecoded || 0); }); } catch (e) { return; }
     if (c.pc !== pc) return; if (n !== c.frames || c.away) { c.frames = n; c.moved = Date.now(); return; }
-    if (Date.now() - c.moved > 5000) { c.tries = (c.tries || 0) + 1; c.moved = Date.now(); c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id }); } };
+    if (Date.now() - c.moved > 5000) { c.tries = (c.tries || 0) + 1; c.moved = Date.now(); c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id, step: (c.tries || 0) % CAM_TRY.length }); } };
   const tick = setInterval(() => { const now = Date.now(); Object.values(cams).forEach(watch);
     Object.values(cams).forEach((c) => { if (now - c.seen > 15000) { drop(c); delete cams[c.id]; } else { if (c.full && now - c.full > 20000) c.full = 0; if (!c.pc && max > 0 && (!c.asked || now - c.asked > 8000)) want(c); } });
     emit(); }, 3000);
