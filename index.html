@@ -29,6 +29,8 @@ h1{margin:0;font-family:Oswald,"Roboto Condensed","Arial Narrow",sans-serif;font
 .final .dot{background:var(--gold);animation:none}
 @keyframes p{50%{opacity:.35}}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
+.lapcam{display:block;margin:22px auto 0;max-width:420px;padding:14px 18px;border:2px solid #C99700;border-radius:14px;font-weight:700;font-size:18px;text-align:center;text-decoration:none;color:inherit}.lapcam small{display:block;font-weight:400;font-size:14px;opacity:.75;margin-top:3px}
+@media (min-width:1100px){.lapcam{position:absolute;top:18px;right:18px;margin:0;max-width:240px}}
 #cams{position:fixed;z-index:40;background:#000;overflow:hidden;display:none}
 body.lay-video #cams{display:block}
 /* TV board designer (Dec 21): cameras and sponsors get their own strip at the bottom, so they never cover a class.
@@ -317,6 +319,7 @@ function showHome() {
       <li>Your bow setup, arrow speed and sight marks, indoors and out</li>
       <li>Badges, JOAD pins, practice plans and your season, all in one place</li></ul></div>
     <div class="card"><h3>At a tournament?</h3><p style="margin:0">Open the leaderboard link from your director. It ends in <b>?t=</b> and the event name.</p></div>
+    <a class="lapcam" href="camera/">📹 Laptop camera<small>Running a shoot? Send a camera to the scoreboard</small></a>
     <div class="links"><a href="support/">Support</a><a href="privacy/">Privacy</a><a href="terms/">Terms</a></div></div>`;
 }
 // The director's own logo and color (Run a tournament → Setup → TV board look). They win over the built-in host logos.
