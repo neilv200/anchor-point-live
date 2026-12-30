@@ -43,6 +43,16 @@ body.L-one #camB,body.L-shoot #cmid{display:none}
 body.L-shoot #camz{top:var(--hdrB);bottom:auto;height:46vh;grid-template-columns:1fr 1fr}
 body.L-shoot .cbox{width:100%;aspect-ratio:auto}
 body.L-shoot.has-po #board,body.L-shoot.has-po footer{display:none}
+/* Phones: upright = camera on top at full width, scores under it. Sideways = camera as tall as the screen, scores beside it. */
+#camz .cbox,#camMain,#camThumbs div{cursor:pointer}
+body.ph-up.L-one #camz{grid-template-columns:1fr}body.ph-up.L-two #camz{grid-template-columns:1fr 1fr}body.ph-up.L-one #cmid,body.ph-up.L-two #cmid{display:none}
+body.ph-up.L-one .cbox,body.ph-up.L-two .cbox{width:100%;height:auto;align-self:end}
+body.ph-up.lay-video #camMain{height:56.25vw}
+body.ph-up.lay-video #mini{left:3vw;right:3vw;width:auto;top:calc(56.25vw + 14px);max-height:calc(100dvh - 56.25vw - 28px - 24vw);font-size:17px}
+body.ph-up #camThumbs{left:3vw;bottom:3vw}body.ph-up #camThumbs div{width:34vw}
+body.ph-side.lay-video #camMain{width:min(74vw,177.7dvh);object-position:left center}
+body.ph-side.lay-video #mini{left:calc(min(74vw,177.7dvh) + 8px);right:8px;width:auto;top:8px;max-height:calc(100dvh - 16px);padding:10px 12px;font-size:13px;background:rgb(14,16,20)}
+body.ph-side.lay-video #mini .mrow{grid-template-columns:1.3em 1fr auto;gap:4px 6px}body.ph-side.lay-video #mini .x{display:none}
 html.roll #clip{bottom:calc(var(--stripH) + var(--barH))}
 html:not(.roll) body{padding-bottom:calc(var(--stripH) + var(--barH))}
 .cbox{height:100%;aspect-ratio:16/9;position:relative;background:#000;border:3px solid var(--gold);border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.45)}
@@ -602,7 +612,7 @@ function camIceDone(pc, ms = 2500) {
 function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
   const id = camId(), peers = {}; let ch;
   const count = () => Object.values(peers).filter((p) => p.connectionState === "connected").length;
-  const hello = () => ch.send({ k: "cam", id, name });
+  let away = false; const hello = () => ch.send({ k: "cam", id, name, away });
   const drop = (v) => { const p = peers[v]; if (!p) return; try { p.close(); } catch (e) {} delete peers[v]; onChange && onChange(count()); };
   ch = camChannel(url, key, topic, async (m) => {
     if (m.k === "view") hello();
@@ -619,12 +629,12 @@ function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
     else if (m.k === "bye" && peers[m.from]) drop(m.from);
   }, (st) => { if (st === "on") hello(); });
   const beat = setInterval(hello, 4000);
-  return { id, rename(n) { name = n; hello(); },
+  return { id, rename(n) { name = n; hello(); }, away(v) { away = !!v; hello(); }, // away = the camera dropped out for a moment, so screens wait instead of asking for a lighter picture
     async swap(s) { stream = s; const t = s.getVideoTracks()[0]; for (const p of Object.values(peers)) { const x = p.getSenders()[0]; if (x) try { await x.replaceTrack(t); } catch (e) {} } }, // same screens, new picture (the camera was plugged back in)
     stop() { clearInterval(beat); ch.send({ k: "bye", from: id }); Object.keys(peers).forEach(drop); setTimeout(() => ch.close(), 300); } };
 }
-// The screen picks what it can play: try 0 = VP8 at 1.2 Mbps, 1 = H.264 at 0.8, 2 = VP8 at 0.4 (weak Wi-Fi or a slow TV browser). The cap goes in the answer, so older phone builds follow it too.
-const CAM_TRY = [["VP8", 1200], ["H264", 800], ["VP8", 400]];
+// The screen picks what it can play: VP8 at 2.5 Mbps first (sharp), then lighter each time the picture freezes: 1.2, H.264 at 0.8, 0.4 (weak Wi-Fi or a slow TV browser). The cap goes in the answer, so older phone builds follow it too.
+const CAM_TRY = [["VP8", 2500], ["VP8", 1200], ["H264", 800], ["VP8", 400]];
 function camPrefer(pc, codec) {
   try { const tr = pc.getTransceivers()[0], all = RTCRtpReceiver.getCapabilities("video").codecs, is = (c) => c.mimeType.toLowerCase() === "video/" + codec.toLowerCase();
     if (all.some(is)) tr.setCodecPreferences([...all.filter(is), ...all.filter((c) => !is(c))]); } catch (e) {}
@@ -637,7 +647,7 @@ function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
   const drop = (c) => { if (c.pc) { try { c.pc.close(); } catch (e) {} } c.pc = null; c.stream = null; };
   const want = (c) => { if (c.pc || c.full || Object.values(cams).filter((x) => x.pc).length >= max) return; c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id }); };
   ch = camChannel(url, key, topic, async (m) => {
-    if (m.k === "cam") { const c = cams[m.id] = cams[m.id] || { id: m.id }; c.name = String(m.name || "Camera").slice(0, 40); c.seen = Date.now(); if (!c.pc && (!c.asked || Date.now() - c.asked > 8000)) want(c); emit(); }
+    if (m.k === "cam") { const c = cams[m.id] = cams[m.id] || { id: m.id }; c.name = String(m.name || "Camera").slice(0, 40); c.seen = Date.now(); c.away = !!m.away; if (!c.pc && (!c.asked || Date.now() - c.asked > 8000)) want(c); emit(); }
     else if (m.k === "offer" && m.to === id) {
       const c = cams[m.from] = cams[m.from] || { id: m.from, name: "Camera", seen: Date.now() }; drop(c); c.frames = -1; c.moved = c.since = Date.now(); const [codec, kbps] = CAM_TRY[(c.tries || 0) % CAM_TRY.length];
       const pc = c.pc = new RTCPeerConnection({ iceServers: CAM_ICE });
@@ -657,7 +667,7 @@ function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
   const watch = async (c) => { const pc = c.pc; if (!pc) return; let n = 0;
     if (pc.connectionState !== "connected") { if (/new|connecting/.test(pc.connectionState) && Date.now() - c.since > 14000) { c.fails = (c.fails || 0) + 1; drop(c); c.asked = 0; } return; } // never got through: ask again
     try { (await pc.getStats()).forEach((r) => { if (r.type === "inbound-rtp" && (r.kind || r.mediaType) === "video") n = Math.max(n, r.framesDecoded || 0); }); } catch (e) { return; }
-    if (c.pc !== pc) return; if (n !== c.frames) { c.frames = n; c.moved = Date.now(); return; }
+    if (c.pc !== pc) return; if (n !== c.frames || c.away) { c.frames = n; c.moved = Date.now(); return; }
     if (Date.now() - c.moved > 5000) { c.tries = (c.tries || 0) + 1; c.moved = Date.now(); c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id }); } };
   const tick = setInterval(() => { const now = Date.now(); Object.values(cams).forEach(watch);
     Object.values(cams).forEach((c) => { if (now - c.seen > 15000) { drop(c); delete cams[c.id]; } else { if (c.full && now - c.full > 20000) c.full = 0; if (!c.pc && max > 0 && (!c.asked || now - c.asked > 8000)) want(c); } });
@@ -750,6 +760,13 @@ function curLay() {
   if (lay === "saved") { lay = LOOK.lay; if (LOOK.auto && camCode && camLiveShootUp()) lay = "shoot"; }
   return camCode ? lay : "none"; // cameras only on screens opened with the camera code
 }
+// Tap a camera to make it big on this screen only; tap it again to go back. A new pick from the director wins.
+const camPhone = () => (matchMedia("(max-width:700px) and (orientation:portrait)").matches ? "up" : matchMedia("(max-height:500px) and (orientation:landscape)").matches ? "side" : "");
+function camBig(id) { CAMS.big = id; camRender(); }
+document.addEventListener("click", (e) => { if (camTap) return; const box = e.target.closest("#camThumbs div,#camz .cbox,#camMain"); if (!box) return;
+  if (box.id === "camMain") { if (CAMS.big) camBig(null); else if (curLay() === "video") { CAMS.ctl = LOOK.lay === "none" || LOOK.lay === "video" ? "one" : LOOK.lay; camRender(); } return; }
+  if (box.dataset.id && box.dataset.id !== "none") camBig(box.dataset.id); });
+addEventListener("resize", () => camRender());
 function pickSlots(live) {
   const first = (l) => String(l || "").toLowerCase().split(/\s+/)[0];
   const find = (id, nm, label) => live.find((c) => id && c.id === id) || live.find((c) => nm && c.name === nm) || live.find((c) => label && c.name.toLowerCase().includes(first(label)));
@@ -780,15 +797,16 @@ function fillBox(el, cam, label) {
 }
 function camRender() {
   const body = document.body, root = document.documentElement, live = CAMS.list.filter((c) => c.stream);
-  let lay = curLay(); if (lay === "video" && !live.length) lay = "none";
+  let lay = curLay(); const big = CAMS.big && live.find((c) => c.id === CAMS.big), ph = camPhone(); if (big) lay = "video"; if (lay === "video" && !live.length) lay = "none";
+  body.classList.toggle("ph-up", ph === "up"); body.classList.toggle("ph-side", ph === "side");
   ["L-one", "L-two", "L-shoot", "lay-video"].forEach((c) => body.classList.remove(c));
   body.classList.toggle("cl", LOOK.side === "left");
   body.classList.toggle("has-po", !!document.getElementById("po").innerHTML.trim());
-  root.style.setProperty("--stripH", lay === "one" || lay === "two" ? { s: "24vh", m: "31vh", l: "40vh" }[LOOK.size] : "0px");
+  root.style.setProperty("--stripH", lay === "one" || lay === "two" ? (ph === "up" ? (lay === "one" ? "calc(54vw + 2.8vh)" : "calc(27vw + 2.8vh)") : ph === "side" ? "46vh" : { s: "24vh", m: "31vh", l: "40vh" }[LOOK.size]) : "0px");
   const [a, b] = pickSlots(live);
   if (lay === "video") {
     body.classList.add("lay-video");
-    const main = a || live[0], v = document.getElementById("camMain");
+    const main = big || a || live[0], v = document.getElementById("camMain");
     if (CAMS.shown !== main.id || v.srcObject !== main.stream) { v.srcObject = main.stream; CAMS.shown = main.id; camPlay(v); }
     document.getElementById("camLbl").innerHTML = `<i></i>${esc(main.name)}`;
     const th = document.getElementById("camThumbs"), others = live.filter((c) => c !== main), have = [...th.children].map((d) => d.dataset.id).join();
@@ -824,7 +842,7 @@ async function camStart() {
     onCams: (l) => { CAMS.list = l; camRender(); },
     onCtl: (m) => { // older app builds send scores / video / auto
       const map = { scores: "one", auto: "saved" }, lay = map[m.lay] || m.lay;
-      if (["saved", "none", "one", "two", "shoot", "video"].includes(lay)) CAMS.ctl = lay;
+      if (["saved", "none", "one", "two", "shoot", "video"].includes(lay) && CAMS.told !== lay) { CAMS.ctl = CAMS.told = lay; CAMS.big = null; } // the app repeats its pick every 5 s: only a new pick changes this screen
       const sl = m.slots && typeof m.slots === "object" ? m.slots : {};
       CAMS.slots = { a: String(sl.a || m.cam || ""), an: String(sl.an || m.camName || ""), b: String(sl.b || ""), bn: String(sl.bn || "") };
       camRender(); } });
