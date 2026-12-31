@@ -65,6 +65,13 @@ html:not(.roll) body{padding-bottom:calc(var(--stripH) + var(--barH))}
 #cmid{min-width:0;overflow:hidden;background:rgba(14,16,20,.92);color:#fff;border:2px solid var(--gold);border-radius:16px;padding:12px 18px;font-family:Inter,system-ui,sans-serif;font-size:clamp(13px,1.15vw,24px)}
 #cmid.spon{background:#fff;display:flex;align-items:center;justify-content:center;padding:2vh 2vw}
 #cmid.spon img{max-width:100%;max-height:100%;object-fit:contain}
+/* Sponsor page at the end of the board. On a TV it fills the space the scores had, so every logo shows at once. */
+#spwall{margin:18px 0 6px;display:grid;grid-template-rows:auto 1fr;gap:14px;box-sizing:border-box}#spwall[hidden]{display:none}
+#spwall h2{margin:0;text-align:center;color:var(--ink);font-size:clamp(20px,2.3vw,44px)}
+#spwall .g{display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:10px;min-height:0}
+#spwall .g div{background:#fff;border:2px solid var(--gold);border-radius:12px;display:grid;place-items:center;box-sizing:border-box;width:calc((100% - 10px)/2);height:86px;padding:8px 12px;overflow:hidden}
+@media (min-width:700px){#spwall .g div{width:calc((100% - 30px)/4)}}
+#spwall img{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;min-height:0}
 #spbar{position:fixed;left:0;right:0;bottom:0;height:var(--barH);display:none;background:var(--card);border-top:3px solid var(--gold);align-items:center;justify-content:space-evenly;padding:0 2vw;z-index:39}
 body.has-bar #spbar{display:flex}
 #spbar img{max-height:72%;max-width:17vw;object-fit:contain}
@@ -267,6 +274,7 @@ html.branded body.glass header{border-bottom:0;box-shadow:inset 0 -4px 0 var(--b
   <div id="po" class="po"></div>
   <main id="board"><div class="msg">Loading scores…</div></main>
   <footer><span>Scored live with Anchored In Archery ©</span><span id="updated"></span></footer>
+  <section id="spwall" aria-label="Sponsors" hidden></section>
   </div></div>
 </div>
 <div id="cams" aria-label="Live camera"><video id="camMain" autoplay playsinline muted></video><div id="camLbl"></div><div id="camThumbs"></div></div>
@@ -661,11 +669,19 @@ const camStartHigh = (sdp, kbps) => { const m = /m=video \d+ \S+ ([\d ]+)/.exec(
     const f = new RegExp(`(a=fmtp:${pt} [^\\r\\n]*)`); return f.test(t) ? t.replace(f, `$1;${g}`) : t.replace(new RegExp(`(a=rtpmap:${pt} [^\\r\\n]*\\r?\\n)`), `$1a=fmtp:${pt} ${g}\r\n`); }, sdp); };
 const camCap = (sdp, kbps) => camStartHigh(sdp, kbps).replace(/^b=(AS|TIAS):.*\r?\n/gm, "").replace(/(m=video[^\n]*\n(?:i=[^\n]*\n)?(?:c=[^\n]*\n)?)/, `$1b=AS:${kbps}\r\nb=TIAS:${kbps * 1000}\r\n`);
 // A screen that lists cameras (and, when max > 0, connects to them): the TV board (role tv) or the director (role dir, max 0).
-function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl }) {
-  const id = camId(), cams = {}; let ch;
-  const emit = () => onCams && onCams(Object.values(cams).map((c) => ({ id: c.id, name: c.name, stream: c.stream || null, fails: c.fails || 0, live: !!(c.stream && c.pc && c.pc.connectionState === "connected") })));
+// The phone in the director's hand and the laptop can both control the TV: the newest pick wins, and both follow it. Picks carry the time they were made (rev).
+// App builds before 90 repeat their pick without one, so theirs counts only when it changes.
+function camPick() { let rev = 0, old = "";
+  return { get rev() { return rev; }, load(r) { rev = +r || 0; }, mine() { return (rev = Math.max(rev + 1, Date.now())); },
+    newer(m) { if (m.rev != null) { if (!(+m.rev > rev)) return false; rev = +m.rev; return true; }
+      const s = m.slots || {}, k = [m.lay, s.a, s.b].join("|"), first = !old; if (k === old) return false; old = k; if (first && rev) return false; rev = first ? 1 : Math.max(rev + 1, Date.now()); return true; } };
+}
+// own(id) = this computer's own camera: shown straight from the camera, not sent to itself over the network.
+function camViewer({ url, key, topic, role = "tv", max = 4, onCams, onCtl, own }) {
+  const id = camId(), cams = {}, mine = (c) => (own && own(c.id)) || null; let ch;
+  const emit = () => onCams && onCams(Object.values(cams).map((c) => ({ id: c.id, name: c.name, stream: mine(c) || c.stream || null, fails: c.fails || 0, live: !!(c.stream && c.pc && c.pc.connectionState === "connected") })));
   const drop = (c) => { if (c.pc) { try { c.pc.close(); } catch (e) {} } c.pc = null; c.stream = null; };
-  const want = (c) => { if (c.pc || c.full || Object.values(cams).filter((x) => x.pc).length >= max) return; c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id, step: (c.tries || 0) % CAM_TRY.length }); };
+  const want = (c) => { if (mine(c) || c.pc || c.full || Object.values(cams).filter((x) => x.pc).length >= max) return; c.asked = Date.now(); ch.send({ k: "want", from: id, to: c.id, step: (c.tries || 0) % CAM_TRY.length }); };
   ch = camChannel(url, key, topic, async (m) => {
     if (m.k === "cam") { const c = cams[m.id] = cams[m.id] || { id: m.id }; c.name = String(m.name || "Camera").slice(0, 40); c.seen = Date.now(); c.away = !!m.away; if (!c.pc && (!c.asked || Date.now() - c.asked > 8000)) want(c); emit(); }
     else if (m.k === "offer" && m.to === id) {
@@ -750,7 +766,7 @@ async function loadLook() {
       const j = await r.json(); L = j && j.look; showWatch(j && j.stream); } catch (e) { return; }
   } else if (slug === "trifecta-demo") loadStream();
   const n = lookClean(L), key = JSON.stringify(n); if (key === LOOKKEY) return;
-  LOOK = n; LOOKKEY = key; lookKey = null; applyLook(LAST && LAST.tournament); applyTpl(); camRender(); spRender();
+  LOOK = n; LOOKKEY = key; lookKey = null; applyLook(LAST && LAST.tournament); applyTpl(); camRender(); spRender(); wallRender();
 }
 function camDemo(kind) {
   const c = document.createElement("canvas"); c.width = 1280; c.height = 720; const g = c.getContext("2d"); let t0 = performance.now();
@@ -862,23 +878,43 @@ function spRender() {
   if (el.dataset.k === key) return; el.dataset.k = key;
   el.innerHTML = `<span class="spl">Thank you to our sponsors</span>` + list.map((p) => `<img src="${esc(spUrl(p))}" alt="Sponsor">`).join("");
 }
+// Sponsor page: on a TV the board scrolls through the scores, stops here, then starts over. The Trifecta's sponsors are built in (cut from Ted's 2027 banner);
+// other tournaments use the logos from the TV board tab. &sponsors=0 turns it off, &sponsors=trifecta turns the Trifecta's on.
+const EVENT_SP = { trifecta: { title: "Thank you to our Trifecta Challenge sponsors", dir: "brand/trifecta-2027/", list: ["Hoyt Archery", "Easton", "PSE", "Victory Archery", "HUB", "Bear Archery", "Rinehart Targets", "Morrell Targets", "Game On Outdoors", "Centerpunch Archery", "Hamskea", "BCY Bowstring", "Bohning", "STAN Releases", "QAD", "AAE", "Arizona E-Z Fletch", "Badlands", "Muley Freak", "Montana Decoy Co", "Beast Broadheads", "Grim Reaper Broadheads", "Pine Ridge Archery"],
+  files: ["hoyt", "easton", "pse", "victory", "hub", "bear", "rinehart", "morrell", "game-on", "centerpunch", "hamskea", "bcy", "bohning", "stan", "qad", "aae", "arizona-ez-fletch", "badlands", "muley-freak", "montana-decoy", "beast", "grim-reaper", "pine-ridge"] } };
+function wallRender() {
+  const el = document.getElementById("spwall"), ask = q.get("sponsors"), ev = ask === "trifecta" || (/^trifecta/.test(slug) && !/league/.test(slug)) ? EVENT_SP.trifecta : null;
+  const L = ask === "0" || leagueSlug || q.get("sheets") === "1" || !slug ? [] : [...(ev ? ev.files.map((f, i) => [ev.dir + f + ".webp", ev.list[i]]) : []), ...(LOOK.bar ? [] : LOOK.sp.map((p) => [spUrl(p), "Sponsor"]))];
+  const key = L.map((x) => x[0]).join(); if (el.dataset.k !== key) { el.dataset.k = key; el.hidden = !L.length; el.innerHTML = L.length ? `<h2>${esc(ev ? ev.title : "Thank you to our sponsors")}</h2><div class="g">${L.map(([s, a]) => `<div><img src="${esc(s)}" alt="${esc(a)}"></div>`).join("")}</div>` : ""; }
+  if (!L.length || !document.documentElement.classList.contains("roll")) return;
+  // TV: size the tiles so all of them fit in the part of the screen the board has right now (cameras make it shorter).
+  const H = document.getElementById("clip").clientHeight, W = el.clientWidth; if (H < 60 || el.dataset.s === H + "x" + W + key.length) return; el.dataset.s = H + "x" + W + key.length;
+  el.style.height = H - 34 + "px"; el.style.margin = "18px 0 0"; const g = el.querySelector(".g"), h = H - 34 - el.querySelector("h2").offsetHeight - 14, n = L.length; let best = null;
+  for (let c = 1; c <= n; c++) { const rows = Math.ceil(n / c), w = (W - 10 * (c - 1)) / c, t = (h - 10 * (rows - 1)) / rows, use = Math.min(w, t * 2.4) * Math.min(t, w / 1.6); if (t > 20 && (!best || use > best[0])) best = [use, Math.min(w, t * 2.8), Math.min(t, w / 1.6)]; }
+  if (best) g.querySelectorAll("div").forEach((d) => { d.style.width = Math.floor(best[1]) + "px"; d.style.height = Math.floor(best[2]) + "px"; });
+}
 async function camStart() {
   if (!camCode || CAMS.v || CAMS.demo) return;
   if (camCode === "DEMO") { CAMS.demo = true; CAMS.list = [{ id: "demo", name: "Downrange · Bale 1", stream: camDemo(0) }, { id: "demo2", name: "Shooting line", stream: camDemo(1) }]; camRender(); return; }
   if (!slug || !window.RTCPeerConnection || !window.crypto || !crypto.subtle) return;
   const topic = await camTopic(slug, camCode);
-  CAMS.v = camViewer({ url: SUPABASE_URL, key: PUBLIC_KEY, topic, role: "tv", max: 4,
+  // The small copy of this board on the laptop camera page (&prev=1) takes the laptop's own picture straight from that page. If that shows nothing after 10 s, it asks for it like any other screen.
+  let ownOff = q.get("prev") !== "1" || window.parent === window, ownAt = 0; const pick = camPick();
+  const own = (id) => { if (ownOff) return null; let s = null; try { s = window.parent.__cam(id); } catch (e) {} if (!s) { ownAt = 0; return null; }
+    const v = [...document.querySelectorAll("#camz video,#cams video")].find((x) => x.srcObject === s); if (!v || v.videoWidth) ownAt = 0; else if (!ownAt) ownAt = Date.now(); else if (Date.now() - ownAt > 10000) { ownOff = true; return null; } return s; };
+  CAMS.v = camViewer({ url: SUPABASE_URL, key: PUBLIC_KEY, topic, role: "tv", max: 4, own,
     onCams: (l) => { CAMS.list = l; camRender(); },
     onCtl: (m) => { // older app builds send scores / video / auto
       const map = { scores: "one", auto: "saved" }, lay = map[m.lay] || m.lay;
-      if (["saved", "none", "one", "two", "shoot", "video"].includes(lay) && CAMS.told !== lay) { CAMS.ctl = CAMS.told = lay; CAMS.big = null; } // the app repeats its pick every 5 s: only a new pick changes this screen
+      if (!pick.newer(m)) return; // the app and the laptop repeat their pick every 5 s: only a new pick changes this screen
+      if (["saved", "none", "one", "two", "shoot", "video"].includes(lay)) { CAMS.ctl = lay; CAMS.big = null; }
       const sl = m.slots && typeof m.slots === "object" ? m.slots : {};
       CAMS.slots = { a: String(sl.a || m.cam || ""), an: String(sl.an || m.camName || ""), b: String(sl.b || ""), bn: String(sl.bn || "") };
       camRender(); } });
 }
 const LAY_KEYS = { 0: "saved", 1: "none", 2: "one", 3: "two", 4: "shoot", 5: "video" };
 { const l = q.get("lay"); if (["none", "one", "two", "shoot", "video"].includes(l)) CAMS.ctl = l; else if (l === "scores") CAMS.ctl = "one"; }
-setInterval(() => { camRender(); spRender(); }, 3000);
+setInterval(() => { camRender(); spRender(); wallRender(); }, 3000);
 if (camCode) document.addEventListener("keydown", (e) => { const k = e.key.toLowerCase();
   if (LAY_KEYS[k]) { CAMS.ctl = LAY_KEYS[k]; camRender(); }
   else if (k === "c") { const live = CAMS.list.filter((c) => c.stream); if (live.length > 1) { const [a] = pickSlots(live), i = live.indexOf(a), n = live[(i + 1) % live.length]; CAMS.slots = { ...CAMS.slots, a: n.id, an: n.name }; camRender(); } } });
@@ -950,13 +986,14 @@ if (tv && q.get("scroll") !== "0") {
   };
   (async () => {
     for (;;) {
-      place();
+      place(); wallRender();
       if (room() <= 20) { await sleep(2000); continue; }
       await sleep(PAGES ? HOLD : 5000);
       let at = 0; const runs = [];
       if (PAGES) while (room() - at > 2) { const to = Math.min(room(), at + clip.clientHeight - 110); runs.push(await glide(at, to, 900)); at = to; await sleep(HOLD); }
       else { while (room() - at > 2) { const to = room(); runs.push(await glide(at, to)); at = to; } // if the board grew on the way down, keep going
-        await sleep(5000); }
+        await sleep(document.getElementById("spwall").hidden ? 5000 : 7000); } // long enough to read the sponsors
+      if (!document.getElementById("spwall").hidden) runs.push(await glide(at, at + clip.clientHeight, 1100)); // the sponsor page scrolls on out
       document.body.classList.add("fading"); await sleep(550);
       runs.forEach((a) => a.cancel()); document.body.classList.remove("fading");
       await sleep(1000);
