@@ -612,10 +612,11 @@ function camIceDone(pc, ms = 2500) {
     pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); r(); } }); });
 }
 // The phone that films: says hello every 4 s and sends its video to each screen that asks (up to max screens).
-function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
+function camSender({ url, key, topic, stream, name, max = 3, onChange, hd }) { // hd() = true: this Apple computer is quick enough for 1080p (or the person picked it)
   const id = camId(), peers = {}; let ch;
   // Macs and iPhones have a video chip for H.264 but do VP8 the slow way (a 2016 MacBook in Chrome fell to 180p), so they ask for H.264, at 720p (the most its usual H.264 level carries at 30 fps).
   const apple = /Macintosh|iPhone|iPad/.test(navigator.userAgent);
+  const slow = () => apple && !(hd && hd()), tall = (step) => !step && !slow() ? 1080 : (step || 0) < 3 ? 720 : 540;
   const count = () => Object.values(peers).filter((p) => p.connectionState === "connected").length;
   let away = false; const hello = () => ch.send({ k: "cam", id, name, away });
   const drop = (v) => { const p = peers[v]; if (!p) return; try { p.close(); } catch (e) {} delete peers[v]; onChange && onChange(count()); };
@@ -627,16 +628,16 @@ function camSender({ url, key, topic, stream, name, max = 3, onChange }) {
       const pc = new RTCPeerConnection({ iceServers: CAM_ICE }); peers[m.from] = pc;
       stream.getTracks().forEach((t) => pc.addTrack(t, stream));
       pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") drop(m.from); onChange && onChange(count()); };
-      try { const s = pc.getSenders()[0], pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; const h = stream.getVideoTracks()[0].getSettings().height || 720, top = !m.step && !apple ? 1080 : (m.step || 0) < 3 ? 720 : 540; pr.encodings[0].maxBitrate = 5000000; pr.encodings[0].maxFramerate = 30; pr.degradationPreference = "maintain-resolution"; /* a busy computer drops some motion instead of shrinking the picture: targets need to be sharp */ pr.encodings[0].scaleResolutionDownBy = Math.max(1, h / top); await s.setParameters(pr); } catch (e) {}
+      try { const s = pc.getSenders()[0], pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; const h = stream.getVideoTracks()[0].getSettings().height || 720, top = tall(m.step); pc.step = m.step; pr.encodings[0].maxBitrate = 5000000; pr.encodings[0].maxFramerate = 30; pr.degradationPreference = "maintain-resolution"; /* a busy computer drops some motion instead of shrinking the picture: targets need to be sharp */ pr.encodings[0].scaleResolutionDownBy = Math.max(1, h / top); await s.setParameters(pr); } catch (e) {}
       await pc.setLocalDescription(await pc.createOffer()); await camIceDone(pc);
-      ch.send({ k: "offer", from: id, to: m.from, sdp: pc.localDescription.sdp, codec: apple ? "H264" : "" });
+      ch.send({ k: "offer", from: id, to: m.from, sdp: pc.localDescription.sdp, codec: slow() ? "H264" : "" });
     } else if (m.k === "answer" && m.to === id && peers[m.from]) { try { await peers[m.from].setRemoteDescription({ type: "answer", sdp: m.sdp }); } catch (e) { drop(m.from); } }
     else if (m.k === "bye" && peers[m.from]) drop(m.from);
     else if (m.k === "lag" && m.to === id && peers[m.from]) peers[m.from].lag = Math.max(0, +m.ms || 0);
   }, (st) => { if (st === "on") hello(); });
   const beat = setInterval(hello, 4000);
   return { id, rename(n) { name = n; hello(); }, away(v) { away = !!v; hello(); }, // away = the camera dropped out for a moment, so screens wait instead of asking for a lighter picture
-    async swap(s) { stream = s; const t = s.getVideoTracks()[0]; for (const p of Object.values(peers)) { const x = p.getSenders()[0]; if (x) try { await x.replaceTrack(t); } catch (e) {} } }, // same screens, new picture (the camera was plugged back in)
+    async swap(s) { stream = s; const t = s.getVideoTracks()[0]; for (const p of Object.values(peers)) { const x = p.getSenders()[0]; if (x) try { await x.replaceTrack(t); const pr = x.getParameters(), h = t.getSettings().height || 720; if (pr.encodings && pr.encodings[0]) { pr.encodings[0].scaleResolutionDownBy = Math.max(1, h / (p.chipTried ? Math.min(720, tall(p.step)) : tall(p.step))); await x.setParameters(pr); } } catch (e) {} } }, // same screens, new picture (the camera was plugged back in)
     // What's really going out, and what's holding it back ("cpu" = this device can't keep up, "bandwidth" = the Wi-Fi). Struggling for 6 s = hand the work to the video chip (H.264).
     async sent() { let o = null; for (const p of Object.values(peers)) try { let r = null; const all = await p.getStats(); all.forEach((x) => { if (x.type === "outbound-rtp" && x.frameHeight) r = x; }); if (!r) continue;
         const cd = all.get(r.codecId), codec = cd ? cd.mimeType.split("/")[1] : ""; p.slow = r.qualityLimitationReason === "cpu" ? (p.slow || 0) + 1 : 0; const tk = p.getSenders()[0].track; if (p.slow >= 2 && r.frameHeight < 500 && tk && tk.contentHint !== "detail") tk.contentHint = "detail"; // it shrank anyway: say it louder
