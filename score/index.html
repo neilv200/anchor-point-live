@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://lkcvgpbqnutvpdfmitfn.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Score a bale · Anchored In Archery</title>
+<style>
+:root{--bg:#F6F4EF;--card:#FFF;--ink:#16181D;--quiet:#565960;--line:#D9D2C3;--gold:#D4A017;--good:#15803D;--warn:#9A4A06;--bad:#B91C1C;--sel:#1F5FAE}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1114;--card:#1A1D22;--ink:#F2F2EF;--quiet:#B0B4BC;--line:#363B44;--good:#4ADE80;--warn:#F2B35C;--bad:#FCA5A5;--sel:#6EA8FF}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:manipulation;-webkit-text-size-adjust:100%}
+main{max-width:640px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 12px 24px;display:grid;gap:10px}
+h1{margin:0;font-size:20px;line-height:1.2}p{margin:0}.q{color:var(--quiet);font-size:14px}.b{font-weight:800}
+.row{display:flex;align-items:center;gap:8px}.sp{justify-content:space-between}.wrap{flex-wrap:wrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;display:grid;gap:10px}
+button,.btn{font:inherit;font-weight:700;min-height:44px;padding:8px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button.go{background:var(--gold);border-color:var(--gold);color:#16181D}button:disabled{opacity:.45;cursor:default}button:active:not(:disabled){transform:scale(.97)}
+:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+input[type=text]{font:inherit;font-size:22px;font-weight:700;letter-spacing:2px;text-transform:uppercase;width:100%;min-height:54px;padding:8px 14px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+.seg{display:flex;gap:6px}.seg button{flex:1;padding:6px 4px;font-size:14px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.a{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;justify-items:stretch;gap:6px;text-align:left;width:100%;padding:9px 11px;border-width:2px;font-weight:400;min-height:0}.a[aria-pressed=true]{border-color:var(--sel);box-shadow:0 0 0 1px var(--sel)}.a>*{width:100%}
+.sl{width:36px;height:36px;border-radius:50%;border:1.5px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-weight:800}.sl.t{background:#F2C94C;color:#1b1b1b;border-color:#B98B0B}.sl.m{background:var(--line)}
+.pill{font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;border:1px solid currentColor;color:var(--good);white-space:nowrap}
+#pad{position:sticky;bottom:0;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom));display:grid;gap:8px;z-index:2}
+.keys{display:grid;gap:7px}.keys button{min-height:52px;font-size:21px;font-weight:800;padding:0}.keys .x{background:#F2C94C;color:#1b1b1b;border-color:#B98B0B}
+#net{border-radius:12px;padding:8px 12px;font-weight:700;font-size:14px;border:1.5px solid var(--warn);color:var(--warn)}#net.err{border-color:var(--bad);color:var(--bad)}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}td,th{border:1px solid var(--line);padding:4px 2px;text-align:center}th{font-size:11px}td.r{text-align:left;padding:5px 8px;font-weight:800;background:rgba(212,160,23,.18)}td.no{background:rgba(127,127,127,.14)}
+.scr{overflow-x:auto}td button{min-height:36px;min-width:34px;padding:2px 6px;font-size:14px}td button.cur{border-color:var(--sel);color:var(--sel)}
+label.ok{display:flex;gap:10px;align-items:center;font-weight:700;min-height:44px}label.ok input{width:26px;height:26px}
+#toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:#111;color:#fff;border:1px solid #555;border-radius:12px;padding:10px 16px;font-weight:700;width:max-content;max-width:92vw;text-align:center;z-index:9;opacity:0;pointer-events:none;transition:opacity .15s}#toast.on{opacity:1}
+@media (max-height:700px){.keys button{min-height:44px}.sl{width:32px;height:32px}}
+@media print{#pad,.np{display:none!important}}
+</style>
+</head>
+<body>
+<main id="app"><p>Loading…</p></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+// Score a bale from any phone's browser: no app, no account, just the bale code. Same server calls and rules as the app's scorer
+// (src/app.js vTScorer). The score buttons per round are written here from the app by scripts/web_score_test.py --write.
+const URL0 = "https://lkcvgpbqnutvpdfmitfn.supabase.co", KEY = "sb_publishable_GoO0wO3k4yjTuKeR1Mvxcg_wL5hIDeJ"; // publishable key: safe in a browser
+/* VALS START */
+const ROUNDS = {"usa18":{"n":"USA Archery 18m Indoor","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"usa50c":{"n":"USA Archery 50m Compound","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["M",0]]},"usa70r":{"n":"USA Archery 70m Recurve","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"usa50b":{"n":"USA Archery 50m Barebow","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"joadIn":{"n":"JOAD Indoor · 60 arrows","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"joadOut":{"n":"JOAD Outdoor · 72 arrows","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"joadPinIn":{"n":"JOAD pin round · Indoor 30","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"joadPinOut":{"n":"JOAD pin round · Outdoor 36","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"wa18":{"n":"WA 18m Indoor","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"wa70":{"n":"WA 70m Outdoor","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"wa50c":{"n":"WA 50m Compound","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["M",0]]},"lancaster":{"n":"Lancaster Classic · 11 ring","k":[["X",11],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"vegas":{"n":"Vegas 300","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"trifectaFive":{"n":"Trifecta 1 · The Five · X = 6","k":[["X",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"trifectaVegas":{"n":"Trifecta 2 · Vegas · X = 11","k":[["X",11],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"trifecta":{"n":"Trifecta 3 · Trifecta face","k":[["14",14],["12",12],["10",10],["8",8],["5",5],["M",0]]},"trifectaAll":{"n":"Trifecta Challenge · all 3 rounds, one total","p":[["trifectaFive","The Five",12,5],["trifectaVegas","Vegas",10,3],["trifecta","Trifecta face",10,4]]},"trifectaAllHalf":{"n":"Trifecta Challenge · half game (Seniors, Cubs), one total","p":[["trifectaFiveHalf","The Five",6,5],["trifectaVegasHalf","Vegas",5,3],["trifectaHalf","Trifecta face",5,4]]},"trifectaFiveHalf":{"n":"Trifecta · The Five, half game","k":[["X",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"trifectaVegasHalf":{"n":"Trifecta · Vegas, half game","k":[["X",11],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"trifectaHalf":{"n":"Trifecta · Trifecta face, half game","k":[["14",14],["12",12],["10",10],["8",8],["5",5],["M",0]]},"nfaa300":{"n":"NFAA 300 Indoor","k":[["X",5],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"field":{"n":"NFAA Field","k":[["X",5],["5",5],["4",4],["3",3],["M",0]]},"asa":{"n":"3D · ASA","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"ibo":{"n":"3D · IBO","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"asaPrac":{"n":"3D practice face · ASA","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"iboPrac":{"n":"3D practice face · IBO","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"field28":{"n":"NFAA Field / Hunter · 28 targets","k":[["X",5],["5",5],["4",4],["3",3],["M",0]]},"nfaaAnimal":{"n":"NFAA Animal Round · 28 targets","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]},"nfaaAnimal14":{"n":"NFAA Animal Round · 14 targets","k":[["X",10],["10",10],["9",9],["8",8],["7",7],["6",6],["5",5],["4",4],["3",3],["2",2],["1",1],["M",0]]}};
+/* VALS END */
+const $ = (s) => document.querySelector(s), esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+let st = { code: "", d: null, end: 1, sel: null, entry: {}, review: false, ok: {} }, queue = LS.get("aia.scoreq", []), msg = "", busy = false, sending = false, online = true, faces = LS.get("aia.scorefaces", {});
+const PRACTICE = "PRACTICE", isPr = () => st.code === PRACTICE;
+let rev = 0; // goes up with every save, so an answer that left the server before it is ignored
+let tt; const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), 2600); };
+async function rpc(name, args) { // throws when the server can't be reached or answers with an error, so nothing is ever dropped
+  const c = new AbortController(), k = setTimeout(() => c.abort(), 12000);
+  try { const r = await fetch(`${URL0}/rest/v1/rpc/${name}`, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: JSON.stringify(args), signal: c.signal }); if (!r.ok) throw new Error("http " + r.status); return await r.json(); }
+  finally { clearTimeout(k); } }
+/* rounds */
+function vals(t, round) { const R = ROUNDS[round]; if (R && R.k) return R.k.map(([k, v]) => ({ k, v })); if (faces[round]) return faces[round];
+  return [...Array(t.max_arrow)].map((_, i) => ({ k: String(t.max_arrow - i), v: t.max_arrow - i })).concat({ k: "M", v: 0 }); }
+function parts(t) { const R = ROUNDS[t.round]; let from = 0; if (R && R.p) return R.p.map(([round, name, ends, per]) => { const o = { round, name, ends, per, from }; from += ends; return o; }); return [{ round: t.round, name: "", ends: t.ends, per: t.per_end, from: 0 }]; }
+const partOf = (t, n) => { const P = parts(t), p = P.find((x) => n <= x.from + x.ends) || P[P.length - 1]; return { ...p, n: n - p.from }; };
+const sum = (V, arr) => ({ total: arr.reduce((s, k) => s + ((V.find((v) => v.k === k) || {}).v || 0), 0), x: arr.filter((k) => k === "X").length });
+const range = (n) => [...Array(n)].map((_, i) => i + 1), has = (a, n) => a.ends.some((e) => e.end_no === n), first = (a) => esc(a.name.split(" ")[0]);
+async function face(round) { if (!/^cf:/.test(round) || faces[round]) return; const f = await rpc("face_get", { p_code: round.slice(3) }); if (!f || !f.ok) return; // a shop's own target face
+  const S = f.spec.spots || [], all = S.flatMap((s) => s.vals.map((v) => +v || 0)), xv = Math.max(0, ...S.map((s) => (s.xv === "" || s.xv == null || isNaN(+s.xv) ? +s.vals[s.vals.length - 1] || 0 : +s.xv)));
+  faces[round] = [{ k: "X", v: xv }, ...[...new Set(all)].filter((v) => v > 0).sort((a, b) => b - a).map((v) => ({ k: String(v), v })), { k: "M", v: 0 }]; LS.set("aia.scorefaces", faces); }
+/* keeping it: the open bale, half-entered arrows and unsent ends all survive a closed browser or no signal */
+const keep = () => LS.set("aia.scoreb", st.d ? { code: st.code, d: st.d, end: st.end, sel: st.sel, entry: st.entry, at: Date.now() } : null), keepQ = () => LS.set("aia.scoreq", queue);
+const mine = () => queue.filter((q) => q.code === st.code);
+function loadEnd(n) { const t = st.d.tournament; st.end = Math.max(1, Math.min(t.ends, n)); st.entry = {}; st.d.archers.forEach((a) => { const e = a.ends.find((x) => x.end_no === st.end); st.entry[a.id] = e ? [...(e.arrows || [])] : []; });
+  const per = partOf(t, st.end).per; st.sel = (st.d.archers.find((a) => !a.verified && st.entry[a.id].length < per) || st.d.archers[0] || {}).id || null; }
+const nextOpen = (from = 1, to) => { const A = st.d.archers.filter((a) => !a.verified), t = st.d.tournament; return range(to || t.ends).find((n) => n >= from && (A.length ? A : st.d.archers).some((a) => !has(a, n))); };
+// Server copy in, except ends still waiting on this phone. What's being typed right now is left alone.
+function merge(r) { const old = st.d, was = {}; old.archers.forEach((a) => { was[a.id] = JSON.stringify((a.ends.find((e) => e.end_no === st.end) || {}).arrows || []); });
+  r.archers.forEach((a) => mine().filter((q) => q.archer === a.id).forEach((q) => { a.ends = a.ends.filter((e) => e.end_no !== q.end).concat({ end_no: q.end, arrows: q.arrows, total: q.total, x: q.x }).sort((p, q) => p.end_no - q.end_no); }));
+  st.d = r; r.archers.forEach((a) => { const now = [...((a.ends.find((e) => e.end_no === st.end) || {}).arrows || [])], cur = st.entry[a.id]; if (!cur || JSON.stringify(cur) === was[a.id] || a.verified) st.entry[a.id] = now; }); if (!r.archers.some((a) => a.id === st.sel)) st.sel = (r.archers[0] || {}).id || null; }
+async function refresh() { if (!st.d || isPr() || sending || busy) return; const code = st.code, v = rev; try { const r = await rpc("t_bale", { p_code: code }); online = true; if (r && r.ok && st.code === code && st.d && v === rev) { const a = JSON.stringify(st.d); merge(r); if (JSON.stringify(st.d) !== a) { keep(); draw(); } else net(); } } catch (e) { online = false; net(); } }
+async function flush() { if (sending || !queue.length) return; sending = true; const list = [...queue]; let bad = "";
+  for (const q of list) { try { const r = await rpc("t_score", { p_code: q.code, p_archer: q.archer, p_end: q.end, p_arrows: q.arrows, p_total: q.total, p_x: q.x, p_by: q.by }); online = true;
+      if (!r || (!r.ok && !r.reason) || r.reason === "not_started") continue; // try again later
+      queue = queue.filter((x) => x !== q);
+      if (!r.ok) bad = r.reason === "locked" ? "The director has locked the final scores. That end wasn't changed." : r.reason === "submitted" ? "That archer's sheet is already submitted. Ask the director to unlock it." : `${q.label} wasn't accepted. Check with the director.`; }
+    catch (e) { online = false; break; } }
+  keepQ(); sending = false; if (bad) msg = bad; if (st.d) { if (bad) await refresh(); draw(); } if (online && queue.some((q) => !list.includes(q))) flush(); }
+async function open(code) { code = code.trim().toUpperCase().replace(/\s+/g, ""); if (!code) return; st.code = code; busy = true; msg = ""; draw();
+  try { if (code === PRACTICE) st.d = practice(); else { const r = await rpc("t_bale", { p_code: code }); online = true; if (r && r.ok) { await face(r.tournament.round).catch(() => {}); st.d = r; merge(r); } else msg = r && r.reason === "not_started" ? `${r.name || "This tournament"} hasn't opened scoring yet. Try again when the director opens it.` : "That bale code wasn't found. Check the card on your target."; } }
+  catch (e) { online = false; msg = "Couldn't reach the server. Check your signal or Wi-Fi and try again."; }
+  busy = false; if (st.d) { st.review = false; st.ok = {}; loadEnd(nextOpen() || st.d.tournament.ends); keep(); try { history.replaceState(null, "", location.pathname); } catch (e) {} scrollTo(0, 0); } draw(); }
+const practice = () => ({ ok: true, bale: 1, locked: false, tournament: { name: "Practice bale", round: "trifectaAll", ends: 32, per_end: 5, max_arrow: 12, status: "live", slug: "" }, archers: [["A", "Sample Archer"], ["B", "Another Archer"]].map(([pos, name]) => ({ id: "p" + pos, name, pos, division: "", class: "", verified: false, ends: [] })) });
+/* screens */
+const NET = () => { const n = mine().length; return msg ? ["err", msg] : n ? ["", `${n} end${n > 1 ? "s" : ""} saved on this phone, waiting for signal. Keep scoring: they send by themselves.`] : !online && !isPr() ? ["", "No connection right now. Keep scoring: ends are saved on this phone."] : null; };
+function net() { const e = $("#net"), n = NET(); if (!e) return; e.hidden = !n; if (n) { e.className = n[0]; e.textContent = n[1]; } }
+function draw() { const y = scrollY; $("#app").innerHTML = !st.d ? vCode() : st.review ? vReview() : vScore(); net(); scrollTo(0, y); }
+const vCode = () => `<h1>🎯 Score a bale</h1><p class="q">One person on each bale scores everyone on it. No app and no account needed.</p>
+  <form class="card" id="cf"><label class="b" for="code">Bale code, from the card at your target</label><input type="text" id="code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="24" placeholder="TRI-07-K4MP" value="${esc(st.code === PRACTICE ? "" : st.code)}">
+  <button class="go" ${busy ? "disabled" : ""}>${busy ? "Opening…" : "Open my bale"}</button>${msg ? `<p role="alert" style="color:var(--bad);font-weight:700">${esc(msg)}</p>` : ""}</form>
+  ${queue.length ? `<div class="card"><b>${queue.length} end${queue.length > 1 ? "s" : ""} from this phone still waiting to send</b><p class="q">Leave this page open where you have signal and they'll go up by themselves.</p></div>` : ""}
+  <div class="card"><b>First time?</b><p class="q">Try it with made-up archers. Nothing is sent anywhere.</p><button data-do="practice">Try a practice bale</button></div>
+  <p class="q">Keep the paper scorecard too. It stays the official one.</p>`;
+const head = (sub, btn) => `<div class="row sp"><div style="min-width:0"><h1>${esc(st.d.tournament.name)}</h1><p class="q">Bale ${esc(st.d.bale)}${sub ? " · " + esc(sub) : ""}</p></div>${btn}</div>${isPr() ? `<p class="q b" style="color:var(--warn)">Practice only. Nothing is sent.</p>` : ""}<div id="net" role="status" hidden></div>`;
+function vScore() { const d = st.d, t = d.tournament, P = parts(t), p = partOf(t, st.end), V = vals(t, p.round), lock = d.locked || t.status === "final", A = d.archers, full = A.length && A.every((a) => range(t.ends).every((n) => has(a, n))), top = String(V[0].v);
+  const pn = (n) => { const q = partOf(t, n); return q.n; };
+  return `${head(P.length > 1 ? "" : (ROUNDS[t.round] || {}).n || "", `<button data-do="leave" class="np">Change bale</button>`)}
+  ${lock ? `<div class="card"><b>Final scores are locked.</b><span class="q">You can look, but not change them.</span></div>` : ""}
+  ${full ? `<div class="card" style="border:2px solid var(--gold)"><b>${A.every((a) => a.verified) ? "Every sheet is submitted. Nice work!" : "Every end is in!"}</b><button class="go" data-do="review">${A.every((a) => a.verified) ? "See the sheets" : "Check the sheets and submit"}</button></div>` : ""}
+  <div class="card">
+    ${P.length > 1 ? `<div class="seg" role="group" aria-label="Round">${P.map((x) => `<button data-part="${x.from}" aria-pressed="${x.from === p.from}">${esc(x.name)}</button>`).join("")}</div>` : ""}
+    <div class="row sp"><button data-end="${st.end - 1}" ${st.end <= 1 ? "disabled" : ""} aria-label="Previous end">◀</button><div style="text-align:center"><b style="font-size:21px">End ${p.n}</b> <span class="q">of ${p.ends}</span></div><button data-end="${st.end + 1}" ${st.end >= t.ends ? "disabled" : ""} aria-label="Next end">▶</button></div>
+    ${A.map((a) => { const arr = st.entry[a.id] || [], s = sum(V, arr), sv = a.ends.find((e) => e.end_no === st.end), same = sv && JSON.stringify(sv.arrows) === JSON.stringify(arr), run = a.ends.reduce((q, e) => q + e.total, 0) - (sv ? sv.total : 0) + (arr.length || !sv ? s.total : sv.total), waits = mine().some((q) => q.archer === a.id && q.end === st.end), tot = arr.length ? s.total : sv ? sv.total : "–";
+      return `<button class="a" data-sel="${esc(a.id)}" aria-pressed="${a.id === st.sel}"><span class="row sp"><span style="min-width:0"><b>${esc(a.pos || "")}${a.pos ? " · " : ""}${esc(a.name)}</b>${a.verified ? ` <span class="pill">✓ Submitted</span>` : ""}</span><span class="q" style="white-space:nowrap">Total <b style="color:var(--ink)">${run}</b></span></span>
+      <span class="row" style="gap:5px">${range(p.per).map((i) => { const k = arr[i - 1]; return `<span class="sl${k === "X" || k === top ? " t" : k === "M" ? " m" : ""}">${k ? esc(k) : ""}</span>`; }).join("")}<b style="margin-left:auto;font-size:19px">${tot}</b>${sv && (same || !arr.length) ? `<span class="pill" ${waits ? `style="color:var(--warn)"` : ""}>${waits ? "Waiting" : "Saved"}</span>` : ""}</span></button>`; }).join("") || `<p>No paid archers are on this bale yet. Ask the director.</p>`}
+  </div>
+  ${lock || !A.length ? "" : `<div id="pad"><div class="keys" style="grid-template-columns:repeat(${V.length > 11 ? 7 : V.length > 7 ? 6 : 4},minmax(0,1fr))">${V.map((v) => `<button data-key="${esc(v.k)}" class="${v.k === "X" ? "x" : ""}" ${v.k === "M" ? `aria-label="Miss"` : ""}>${esc(v.k)}</button>`).join("")}<button data-do="back" aria-label="Undo last arrow">⌫</button></div><button class="go" data-do="save" style="min-height:52px;font-size:18px">Save end ${p.n}</button></div>`}
+  <details class="card"><summary class="b">Scorecard: tap an end to fix it</summary>${P.map((x) => `<div class="scr"><table>${x.name ? `<tr><td class="r" colspan="${x.ends + 2}">${esc(x.name)}</td></tr>` : ""}<tr><th>End</th>${range(x.ends).map((i) => `<td><button data-end="${x.from + i}" class="${x.from + i === st.end ? "cur" : ""}">${i}</button></td>`).join("")}<th>Total</th></tr>${A.map((a) => { let q = 0; return `<tr><td>${esc(a.pos || "")} ${first(a)}</td>${range(x.ends).map((i) => { const e = a.ends.find((z) => z.end_no === x.from + i); if (e) q += e.total; return `<td>${e ? e.total : ""}</td>`; }).join("")}<td><b>${q}</b></td></tr>`; }).join("")}</table></div>`).join("")}<button data-do="review">See the full sheets</button></details>
+  ${t.slug ? `<a class="btn" href="/?t=${encodeURIComponent(t.slug)}" target="_blank" rel="noopener">See the live leaderboard</a>` : ""}`; }
+function sheet(t, a) { let run = 0, rx = 0; const P = parts(t), W = Math.max(...P.map((p) => p.per));
+  const body = P.map((p) => { let sub = 0; const rows = range(p.ends).map((i) => { const e = a.ends.find((z) => z.end_no === p.from + i); if (e) { run += e.total; rx += e.x; sub += e.total; }
+      return `<tr><td><b>${i}</b></td>${range(W).map((k) => (k > p.per ? `<td class="no"></td>` : `<td>${e && e.arrows && e.arrows[k - 1] != null ? esc(e.arrows[k - 1]) : ""}</td>`)).join("")}<td><b>${e ? e.total : ""}</b></td><td>${e ? run : ""}</td><td>${e ? e.x : ""}</td></tr>`; }).join("");
+    return (p.name ? `<tr><td class="r" colspan="${W + 4}">${esc(p.name)}: ${sub}</td></tr>` : "") + rows; }).join("");
+  return `<div class="scr"><table><tr><th>End</th>${range(W).map((k) => `<th>${k}</th>`).join("")}<th>Total</th><th>Running</th><th>X</th></tr>${body}<tr><td class="r" colspan="${W + 4}" style="font-size:18px">TOTAL ${run} · ${rx} X</td></tr></table></div>`; }
+function vReview() { const d = st.d, t = d.tournament, A = d.archers, miss = (a) => range(t.ends).filter((n) => !has(a, n)), pick = A.filter((a) => !a.verified && st.ok[a.id] && !miss(a).length);
+  return `${head("Check and submit", `<button data-do="score" class="np">Back</button>`)}<div class="card"><p>Compare each sheet with the paper one. Tick it when it matches, then submit.</p><p class="q">Submitted sheets lock. The director can unlock one if something's wrong.</p></div>
+  ${A.map((a) => { const m = miss(a); return `<div class="card"><div class="row sp wrap"><b style="font-size:18px">${esc(a.pos || "")}${a.pos ? " · " : ""}${esc(a.name)}</b>${a.verified ? `<span class="pill">✓ Submitted</span>` : ""}</div>${sheet(t, a)}${a.verified ? "" : m.length ? `<p style="color:var(--warn);font-weight:700">${m.length} end${m.length > 1 ? "s" : ""} still to score.</p><button data-end="${m[0]}">Go to the first one</button>` : `<label class="ok"><input type="checkbox" data-ok="${esc(a.id)}" ${st.ok[a.id] ? "checked" : ""}> Matches the paper sheet</label>`}</div>`; }).join("")}
+  ${A.every((a) => a.verified) ? `<p class="b" style="color:var(--good)">Every sheet on this bale is submitted.</p>` : `<button class="go" data-do="submit" style="min-height:54px" ${pick.length && !busy ? "" : "disabled"}>${busy ? "Submitting…" : pick.length ? `Submit ${pick.length} sheet${pick.length > 1 ? "s" : ""}` : "Tick the sheets that match"}</button>`}`; }
+/* what the buttons do */
+function key(k) { const a = st.d.archers.find((x) => x.id === st.sel); if (!a) return toast("Tap an archer first"); if (a.verified) return toast("That sheet is submitted. Ask the director to unlock it.");
+  const per = partOf(st.d.tournament, st.end).per, arr = st.entry[a.id] || (st.entry[a.id] = []); if (arr.length >= per) return toast("That end is full. Tap ⌫ to change it."); if (k === "14" && arr.includes("14")) return toast("The 14 can only be called once per end");
+  arr.push(k); if (arr.length >= per) { const n = st.d.archers.find((x) => !x.verified && (st.entry[x.id] || []).length < per); if (n) st.sel = n.id; } keep(); draw(); }
+function save() { const d = st.d, t = d.tournament, p = partOf(t, st.end), V = vals(t, p.round), len = (a) => (st.entry[a.id] || []).length, A = d.archers.filter((a) => !a.verified), short = A.find((a) => len(a) && len(a) < p.per), done = A.filter((a) => len(a) === p.per);
+  if (short) { st.sel = short.id; draw(); return toast(`${short.name.split(" ")[0]} has ${len(short)} of ${p.per} arrows. Use M for a miss.`); } if (!done.length) return toast("Enter the arrows first");
+  done.forEach((a) => { const arr = [...st.entry[a.id]], s = sum(V, arr), was = a.ends.find((e) => e.end_no === st.end); if (was && JSON.stringify(was.arrows) === JSON.stringify(arr)) return; // nothing changed
+    a.ends = a.ends.filter((e) => e.end_no !== st.end).concat({ end_no: st.end, arrows: arr, total: s.total, x: s.x }).sort((x, y) => x.end_no - y.end_no);
+    if (!isPr()) { queue = queue.filter((q) => !(q.code === st.code && q.archer === a.id && q.end === st.end)); queue.push({ code: st.code, archer: a.id, end: st.end, arrows: arr, total: s.total, x: s.x, by: `Bale ${d.bale} web scorer`, label: `${a.name}, ${p.name ? p.name + " " : ""}end ${p.n},` }); } });
+  rev++; keepQ(); msg = ""; toast(`${p.name ? p.name + " · " : ""}End ${p.n} saved`); const left = A.find((a) => !has(a, st.end));
+  if (left) st.sel = left.id; else { const n = nextOpen(st.end) || nextOpen(); if (n) loadEnd(n); else { st.review = true; st.ok = {}; scrollTo(0, 0); toast("Last end in. Check the sheets, then submit."); } }
+  keep(); draw(); flush(); }
+async function submit() { const ids = st.d.archers.filter((a) => !a.verified && st.ok[a.id]).map((a) => a.id); if (!ids.length || busy) return; if (isPr()) { st.d.archers.forEach((a) => { if (ids.includes(a.id)) a.verified = true; }); st.ok = {}; keep(); draw(); return toast("Practice sheet submitted"); }
+  await flush(); if (mine().length) return toast("Some ends are still waiting to send. Get a signal first."); busy = true; draw();
+  try { const r = await rpc("t_submit", { p_code: st.code, p_archers: ids, p_by: `Bale ${st.d.bale} web scorer` }); if (r && r.ok) { st.ok = {}; const b = await rpc("t_bale", { p_code: st.code }); if (b && b.ok) merge(b); keep(); toast(`${r.submitted} sheet${r.submitted === 1 ? "" : "s"} submitted`); } else toast(r && r.reason === "incomplete" ? "Every end has to be scored first." : "Couldn't submit. Check with the director."); }
+  catch (e) { toast("Couldn't reach the server. Try again."); } busy = false; draw(); }
+document.addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (!b || b.disabled) return; const D = b.dataset;
+  if (D.key) return key(D.key); if (D.sel) { st.sel = D.sel; keep(); return draw(); }
+  if (D.end) { st.review = false; loadEnd(+D.end); keep(); draw(); return scrollTo(0, 0); } if (D.part) { const p = parts(st.d.tournament).find((x) => x.from === +D.part), n = nextOpen(p.from + 1, p.from + p.ends); loadEnd(n || p.from + p.ends); keep(); return draw(); }
+  if (D.do === "back") { const a = st.d.archers.find((x) => x.id === st.sel); if (a && !a.verified) (st.entry[st.sel] || []).pop(); keep(); draw(); } else if (D.do === "save") save(); else if (D.do === "review") { st.review = true; st.ok = {}; draw(); scrollTo(0, 0); } else if (D.do === "score") { st.review = false; draw(); }
+  else if (D.do === "submit") submit(); else if (D.do === "practice") open(PRACTICE); else if (D.do === "leave") { st = { code: "", d: null, end: 1, sel: null, entry: {}, review: false, ok: {} }; msg = ""; keep(); draw(); scrollTo(0, 0); } });
+document.addEventListener("change", (ev) => { if (ev.target.dataset.ok) { st.ok[ev.target.dataset.ok] = ev.target.checked; draw(); } });
+document.addEventListener("submit", (ev) => { ev.preventDefault(); if (!busy) open($("#code").value); });
+/* start: a link with ?c=CODE opens that bale; otherwise the bale that was open on this phone comes back */
+const want = (new URLSearchParams(location.search).get("c") || "").toUpperCase(), last = LS.get("aia.scoreb", null);
+if (last && last.d && Date.now() - last.at < 36e5 * 48 && (!want || want === last.code)) { st = { ...st, ...last, review: false, ok: {} }; draw(); refresh(); } else if (want) open(want); else draw();
+flush(); setInterval(() => { flush(); }, 10000); setInterval(refresh, 25000); addEventListener("online", () => { flush(); refresh(); }); document.addEventListener("visibilitychange", () => { if (!document.hidden) { flush(); refresh(); } });
+</script>
+</body>
+</html>
