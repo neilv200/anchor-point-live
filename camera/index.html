@@ -23,6 +23,8 @@ h1{font-size:22px;margin:0;color:#e2b04f}p{margin:0}.sub{color:#b9ad94;font-size
 #hint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#b9ad94}
 #live{position:absolute;left:12px;top:12px;max-width:calc(100% - 24px);font-size:14px;background:rgba(0,0,0,.72);border-radius:999px;padding:6px 14px;font-weight:700}
 #live i{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ef4444;margin-right:8px}
+fieldset{border:1px solid #4a3a1c;border-radius:12px;padding:10px 12px 12px;display:grid;gap:10px;margin:0;min-width:0}legend{font-weight:700;color:#e2b04f;padding:0 6px}
+#lvl{height:10px;border-radius:5px;background:#1b1712;border:1px solid #4a3a1c;overflow:hidden}#lvl i{display:block;height:100%;width:0;background:#22c55e}#rec.on{background:#b91c1c;border-color:#ef4444;color:#fff}
 form{display:flex;flex-direction:column;gap:14px}
 label{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:14px}
 input,select,button{font:inherit;border-radius:10px;min-height:44px;padding:9px 12px}
@@ -54,10 +56,16 @@ button.go{background:#e2b04f;color:#17120a;border-color:#e2b04f}button:disabled{
   <label>Camera name<input id="name" maxlength="30" value="Main camera"></label>
   <div class="row"><button type="button" data-n="Downrange">Downrange</button><button type="button" data-n="Shooting line">Shooting line</button></div>
   <button id="go" class="go" disabled>Start sending</button>
+  <fieldset id="recBox"><legend>Record with sound</legend>
+    <label>Microphone<select id="mic"><option value="">Pick one when you record</option></select></label>
+    <div id="lvl" role="img" aria-label="Sound level"><i></i></div>
+    <button type="button" id="rec" disabled>● Record</button>
+    <p class="sub" id="recTxt" role="status">Saves the camera and sound on this computer, a new file every 10 minutes, so you have a copy even if the internet drops. Let people know they're being recorded.</p>
+  </fieldset>
   <button type="button" id="ctlBtn">Show the TV board controls</button>
   <p id="msg" role="alert"></p>
   <p id="help" role="status" hidden></p>
-  <p class="sub">Keep this page open and visible. This computer and the TV need the same Wi-Fi, or run the TV board on this computer too, in its own window. Nothing is recorded and no sound is sent.</p>
+  <p class="sub">Keep this page open and visible. This computer and the TV need the same Wi-Fi, or run the TV board on this computer too, in its own window. Nothing is recorded unless you press Record, and no sound goes to the TV.</p>
 </form>
 <section id="tv" hidden aria-label="TV board controls">
   <h1>TV board</h1>
@@ -262,7 +270,7 @@ async function use(s) {
   stream = s; const tr = s.getVideoTracks()[0], st = tr.getSettings(); label = tr.label;
   $("vid").srcObject = s; $("vid").play().catch(() => {}); $("hint").hidden = true; $("on").textContent = "Look for cameras again"; $("on").classList.remove("go");
   $("res").textContent = `${tr.label || "Camera"} · ${st.width}×${st.height}${st.frameRate ? " · " + Math.round(st.frameRate) + " fps" : ""}`;
-  tr.onended = lost; if (sender) { await sender.swap(s); sender.away(false); } await list(st.deviceId); $("go").disabled = false;
+  tr.onended = lost; if (sender) { await sender.swap(s); sender.away(false); } await list(st.deviceId); $("go").disabled = false; $("rec").disabled = false; recNext();
 }
 // The computer lost the camera (a loose plug, a hub, or the card restarting itself). Keep the TV link open and get the picture back by itself.
 function lost(froze) {
@@ -301,6 +309,46 @@ async function start() {
   show(0); $("live").hidden = false; $("go").textContent = "Stop sending"; $("go").classList.remove("go");
   try { lock = await navigator.wakeLock.request("screen"); } catch (e) {}
 }
+// ---- Record: camera + microphone into files on this computer. Nothing is uploaded. A new file every 10 minutes and whenever the camera changes, so a crash or a loose plug never costs more than the last few minutes.
+const REC = { on: false, mic: null, r: null, t0: 0, part: 0, saved: 0, dir: null, stamp: "", timer: 0, ac: null, an: null }, PART_MS = 600000;
+const recType = () => ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"].find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
+const recSay = (t) => { $("recTxt").textContent = t; };
+async function recMic(id) { // no echo or noise tricks: they chew up arrow and crowd sound
+  const s = await navigator.mediaDevices.getUserMedia({ audio: { ...(id ? { deviceId: { exact: id } } : {}), echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
+  if (REC.mic) REC.mic.getTracks().forEach((t) => { t.onended = null; t.stop(); }); REC.mic = s; const tr = s.getAudioTracks()[0];
+  tr.onended = () => { if (REC.on) { recSay("The microphone was unplugged. Recording goes on without sound. Plug it in and pick it again."); REC.mic = null; recNext(); } };
+  const cur = tr.getSettings().deviceId, d = (await navigator.mediaDevices.enumerateDevices()).filter((x) => x.kind === "audioinput"), m = $("mic"); m.innerHTML = "";
+  d.forEach((x, i) => { const o = document.createElement("option"); o.value = x.deviceId; o.textContent = x.label || "Microphone " + (i + 1); o.selected = x.deviceId === cur; m.append(o); });
+  try { REC.ac = REC.ac || new AudioContext(); REC.ac.resume(); REC.an = REC.ac.createAnalyser(); REC.ac.createMediaStreamSource(s).connect(REC.an); } catch (e) {}
+}
+setInterval(() => { let v = 0; if (REC.an && REC.mic) { const b = new Uint8Array(REC.an.fftSize); REC.an.getByteTimeDomainData(b); for (const x of b) v = Math.max(v, Math.abs(x - 128)); REC.quiet = v < 2 ? (REC.quiet || 0) + 1 : 0; } $("lvl").firstElementChild.style.width = Math.min(100, v) + "%"; }, 120);
+async function recSave(blob, name) {
+  if (!blob.size) return;
+  if (REC.dir) try { const h = await REC.dir.getFileHandle(name, { create: true }), w = await h.createWritable(); await w.write(blob); await w.close(); REC.saved++; return; } catch (e) { REC.dir = null; } // folder gone (a drive pulled out): use Downloads
+  const a = document.createElement("a"), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); REC.saved++;
+}
+function recPart() {
+  const type = recType(), tracks = [stream.getVideoTracks()[0], ...(REC.mic ? REC.mic.getAudioTracks() : [])].filter((t) => t && t.readyState === "live"), chunks = [], part = ++REC.part;
+  const r = new MediaRecorder(new MediaStream(tracks), { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 8000000, audioBitsPerSecond: 160000 });
+  const name = `${($("slug").value || "archery").replace(/[^a-z0-9-]/gi, "").slice(0, 40) || "archery"} ${REC.stamp} part ${String(part).padStart(2, "0")}.${/mp4/.test(r.mimeType || type) ? "mp4" : "webm"}`;
+  r.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); }; r.done = new Promise((ok) => { r.onstop = async () => { try { await recSave(new Blob(chunks, { type: (r.mimeType || type).split(";")[0] }), name); } catch (e) { recSay("Couldn't save the last part. Check that this computer has free space."); } ok(); }; });
+  r.onerror = () => recNext(); r.start(5000); REC.r = r; clearTimeout(REC.timer); REC.timer = setTimeout(recNext, PART_MS);
+}
+// Close this file and start the next one.
+function recNext() { if (!REC.on) return; const old = REC.r; REC.r = null; if (stream && stream.getVideoTracks()[0].readyState === "live") try { recPart(); } catch (e) { recSay("This browser couldn't record: " + e.message); } if (old && old.state !== "inactive") old.stop(); }
+async function recStart() {
+  if (!stream) return msg("Turn on the camera first."); if (!recType()) return recSay("This browser can't record. Use Chrome or a newer Safari.");
+  if (window.showDirectoryPicker) try { REC.dir = await window.showDirectoryPicker({ mode: "readwrite", id: "archery-rec", startIn: "videos" }); } catch (e) { if (e.name === "AbortError") return; REC.dir = null; }
+  try { if (!REC.mic) await recMic($("mic").value); } catch (e) { REC.mic = null; recSay("The microphone is blocked. Click the icon in the address bar and allow it, then press Record again."); return; }
+  const d = new Date(), p = (n) => String(n).padStart(2, "0"); Object.assign(REC, { on: true, part: 0, saved: 0, t0: Date.now(), quiet: 0, stamp: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}` });
+  recNext(); $("rec").textContent = "■ Stop recording"; $("rec").classList.add("on"); recTick(); try { lock = lock || (await navigator.wakeLock.request("screen")); } catch (e) {}
+}
+async function recStop() { REC.on = false; clearTimeout(REC.timer); const r = REC.r; REC.r = null; $("rec").disabled = true; if (r && r.state !== "inactive") { r.stop(); await r.done; } $("rec").disabled = false; $("rec").textContent = "● Record"; $("rec").classList.remove("on");
+  recSay(`Saved ${REC.saved} file${REC.saved === 1 ? "" : "s"} ${REC.dir ? `in the ${REC.dir.name} folder` : "in Downloads"}.`); }
+function recTick() { if (!REC.on) return; const s = Math.floor((Date.now() - REC.t0) / 1000), p = (n) => String(n).padStart(2, "0"); recSay(`Recording ${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}${REC.saved ? ` · ${REC.saved} saved` : ""}${!REC.mic ? " · no microphone" : REC.quiet > 80 ? " · no sound is coming from this microphone" : ""}`); setTimeout(recTick, 1000); }
+$("rec").onclick = () => (REC.on ? recStop() : recStart());
+$("mic").onchange = async () => { try { await recMic($("mic").value); recNext(); } catch (e) { recSay("Couldn't use that microphone. Pick another one."); } };
+addEventListener("beforeunload", (e) => { if (REC.on) { e.preventDefault(); e.returnValue = ""; } });
 // ---- TV board controls: the same picks as the app's Live tab, sent over the camera channel. The camera code is the key; there's nothing to sign in to.
 const LAYS = [["saved", "Saved look", "The look saved in the app. It moves to the shoot-up layout during a match if that's turned on."], ["none", "Scores only", "Scores fill the TV, no cameras."], ["one", "One camera", "Scores on top, box 1's camera along the bottom."], ["two", "Two cameras", "Scores on top, both cameras along the bottom."], ["shoot", "Shoot-up", "Both cameras on top, the shoot-up ladder below."], ["video", "Camera full screen", "Box 1's camera fills the TV with a small score box."]];
 const TV = { v: null, pick: null, beat: 0, cams: [], key: "", lay: "saved", a: "", an: "", b: "", bn: "", sig: "" };
@@ -332,12 +380,12 @@ LAYS.forEach(([k, l]) => { const b = document.createElement("button"); b.type = 
 $("ctlBtn").onclick = () => { if (TV.v) return tvStop(); const w = where(); if (w) { msg(""); tvStart(); } };
 $("tvCopy").onclick = async () => { try { await navigator.clipboard.writeText(tvLink()); $("tvCopy").textContent = "Copied"; } catch (e) { $("tvCopy").textContent = "Couldn't copy. Use Open the board"; } setTimeout(() => ($("tvCopy").textContent = "Copy the TV link"), 2500); };
 new ResizeObserver(tvFit).observe($("prev"));
-function stop() { if (sender) sender.stop(); sender = null; try { lock && lock.release(); } catch (e) {} lock = null; $("live").hidden = true; $("go").textContent = "Start sending"; $("go").classList.add("go"); }
+function stop() { if (sender) sender.stop(); sender = null; if (!REC.on) { try { lock && lock.release(); } catch (e) {} lock = null; } $("live").hidden = true; $("go").textContent = "Start sending"; $("go").classList.add("go"); }
 $("on").onclick = () => open($("cam").disabled ? "" : $("cam").value); $("cam").onchange = () => open($("cam").value);
 $("size").onchange = () => { drops = []; way = 0; freezes = []; keep(0); msg(""); if (stream) open($("cam").value); };
 $("f").onsubmit = (e) => { e.preventDefault(); sender ? stop() : start(); };
 document.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { $("name").value = b.dataset.n; if (sender) { stop(); if (stream) start(); } }));
-document.addEventListener("visibilitychange", async () => { if (!document.hidden && sender) try { lock = await navigator.wakeLock.request("screen"); } catch (e) {} });
+document.addEventListener("visibilitychange", async () => { if (!document.hidden && (sender || REC.on)) try { lock = await navigator.wakeLock.request("screen"); } catch (e) {} });
 if (navigator.mediaDevices) navigator.mediaDevices.addEventListener("devicechange", () => { if (stream && stream.getVideoTracks()[0].readyState === "live") list(stream.getVideoTracks()[0].getSettings().deviceId); });
 addEventListener("pagehide", () => { if (sender) sender.stop(); });
 </script>
