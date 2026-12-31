@@ -23,7 +23,7 @@ footer{color:var(--quiet);font-size:14px;margin-top:20px}
 <nav><a href="../support/">Support</a><a href="../terms/">Terms of Use</a><a href="../privacy/">Privacy Policy</a></nav>
 <div class="card">
 <h1>Privacy Policy</h1>
-<p class="sub">Anchored In Archery · Last updated November 9, 2026</p>
+<p class="sub">Anchored In Archery · Last updated December 30, 2026</p>
 
 <p>Anchored In Archery is made by Neil Evan Valdez ("we", "us"). This policy explains what the app collects, why, and the choices you have. We don't sell your data, and we don't use it to track you across other apps or websites.</p>
 
@@ -34,7 +34,9 @@ footer{color:var(--quiet);font-size:14px;margin-top:20px}
 <ul>
 <li><strong>Email address</strong>, to create your account and sign you in.</li>
 <li><strong>Your archery data:</strong> rounds and scores, gear and setups, notes, goals and badges, so they sync between your devices and stay backed up.</li>
-<li><strong>Photos you choose to upload</strong>, such as a scorecard for a badge claim or an event flyer to scan.</li>
+<li><strong>Photos you choose to upload</strong>, such as a scorecard for a badge claim, an event flyer to scan, or a logo for a TV board.</li>
+<li><strong>Target photos</strong>, only if you agree to help improve the scanner or tap "Send a photo of this end". We keep the photo, where the arrows landed, and the face and arrow size. We use them only to make target scanning better. Reading a target with the scanner happens on your phone and doesn't send the photo anywhere.</li>
+<li><strong>Feedback you send us</strong>, with your email and the app version, so we can answer you and fix the problem.</li>
 <li><strong>Purchase status</strong> for Anchored Pro (from Apple or Google, through RevenueCat). We never see your card details.</li>
 <li><strong>Referral code</strong> you entered or own, and counts of sign-ups and Pro purchases made with it, for shop and team-shooter rewards.</li>
 <li><strong>AI coach usage counts</strong>, to apply daily limits.</li>
@@ -43,13 +45,17 @@ footer{color:var(--quiet);font-size:14px;margin-top:20px}
 <h2>Things you share on purpose</h2>
 <ul>
 <li><strong>Leaderboards:</strong> your display name and scores, if you choose to post them.</li>
-<li><strong>Tournaments:</strong> the director enters archers' names, divisions and scores, which appear on a public leaderboard page and on TV screens at the event.</li>
+<li><strong>Tournaments:</strong> the director enters archers' names, divisions and scores, which appear on a public leaderboard page and on TV screens at the event. If you register or check in on your phone, the director also sees that you registered, when you checked in and whether you've paid. No account is needed: the app makes a random code for your phone so the event can recognize it.</li>
+<li><strong>Tournament cameras:</strong> a phone or laptop set up as a camera sends live video, without sound, straight to the screens showing that event's scoreboard with the camera code. The video doesn't pass through our servers, and we don't record it. A director can also add a link to their own YouTube or Facebook stream, which follows that service's rules.</li>
+<li><strong>Shop and team programs:</strong> if you join one, the people who run it see your name, your tier, and the results and posts you send them.</li>
 <li><strong>Coach connect:</strong> if you link to a coach, they see your saved rounds (scores, arrow positions and setup names) and the name you chose, until you stop sharing. Coaches can send you assignments and notes.</li>
 </ul>
 
 <h2>Location and microphone</h2>
 <ul>
-<li><strong>Location</strong> is used only when you tap "Use my location" on the Range tab, to get local weather and elevation. Your approximate position is sent to the Open-Meteo weather service for that lookup and is not stored by us.</li>
+<li><strong>Weather and elevation:</strong> when you tap "Use my location" on the Range tab, your position is sent to the Open-Meteo weather service for that lookup. We don't store it.</li>
+<li><strong>Arrival check-in:</strong> if you allow location, your phone checks whether you're at the event. That comparison happens on your phone, and your position isn't sent to us. You can use the 4-digit counter code instead.</li>
+<li><strong>Tournament directors:</strong> if you tap "Set to where I'm standing", that spot is saved with the tournament as the venue, and phones checking in receive it. Use it at the venue, not at home.</li>
 <li><strong>Microphone</strong> is used only by the sound chronograph and shot-noise tools. Audio is processed on your device and never uploaded.</li>
 </ul>
 
@@ -61,11 +67,15 @@ footer{color:var(--quiet);font-size:14px;margin-top:20px}
 <li>You can turn heart rate off at any time in Account, and remove access in the Health app (iPhone) or Health Connect (Android). Deleting a round or your account deletes its heart rate too.</li>
 </ul>
 
+<h2>Bow-arm steadiness (Apple Watch)</h2>
+<p>If you use the steadiness tool, your watch measures how your bow arm moves and sends each shot to your own iPhone. Those shots stay on your iPhone. We don't upload them.</p>
+
 <h2>Services that process data for us</h2>
 <ul>
 <li><strong>Supabase</strong> stores accounts and synced data.</li>
 <li><strong>Anthropic</strong> generates AI coach answers. Your question and the archery details needed to answer it (such as recent scores and your setup, and heart rate only if you allowed it) are sent to produce the reply.</li>
 <li><strong>RevenueCat, Apple and Google</strong> handle subscriptions.</li>
+<li><strong>Cloudflare</strong> helps a tournament camera and a scoreboard screen find each other. It sees their internet addresses, not the video.</li>
 <li><strong>Open-Meteo</strong> provides weather when you ask for it.</li>
 </ul>
 <p>Each only uses the data to provide its service to us.</p>
@@ -74,7 +84,7 @@ footer{color:var(--quiet);font-size:14px;margin-top:20px}
 <p>Many young archers use the app through JOAD and youth programs. Archers under 13 should use the app with a parent or guardian, who should create and manage any account. We don't knowingly collect personal information from a child under 13 without a parent's consent; if you believe we have, contact us and we'll delete it. Under-18 archers need a parent or guardian's OK to share rounds with a coach, and coaches see only the name the archer chose.</p>
 
 <h2>Keeping and deleting your data</h2>
-<p>We keep your account data while your account is open. You can delete your account and its synced data at any time in the app (Account → Delete account), or by emailing us. Scores already posted to a tournament may stay in that event's results.</p>
+<p>We keep your account data while your account is open. You can delete your account and its synced data at any time in the app (Account → Delete account), or by emailing us. That also removes the photos you uploaded. Scores already posted to a tournament may stay in that event's results, and a feedback note may stay without your email.</p>
 
 <h2>Security</h2>
 <p>Data is sent over encrypted connections, and the database only lets each person read their own data unless they chose to share it.</p>
