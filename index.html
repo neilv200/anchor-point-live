@@ -521,13 +521,13 @@ function draw(d) {
   const showEnds = q.get("ends") !== "0";
   const segs = t.segs || null;
   if (segs) { $("board").innerHTML = `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,620px),1fr))">${names.map((g) => {
-    const rows = rank(groups[g]);
+    const rows = rankT(groups[g], g, t);
     return `<section class="div"><h2>${esc(g)}</h2><table class="tri"><thead><tr><th>#</th><th>Archer</th>${segs.map((n) => `<th class="sg">${esc(n)}</th>`).join("")}<th class="tt">Total</th><th class="xx">X</th></tr></thead><tbody>${rows.map((r) => {
       const cur = Math.max(0, r.segs.findIndex((x) => x.ends.length < x.of)), ci = r.segs.every((x) => x.ends.length >= x.of) ? r.segs.length - 1 : cur, c = r.segs[ci];
       return `<tr class="mr"><td><span class="place ${r.place <= 3 && r.total > 0 ? "p" + r.place : ""}">${r.place}</span></td><td><span class="name">${esc(r.name)}</span>${r.tie ? `<span class="tie">tied</span>` : ""}${r.bale ? `<span class="meta">Bale ${esc(r.bale)}${esc(r.pos || "")}${r.verified ? " · ✓ Submitted" : ""}</span>` : ""}</td>${r.segs.map((x, k) => `<td class="sg seg${k === ci && x.ends.length < x.of ? " cur" : ""}">${x.ends.length ? x.ends.reduce((a, b) => a + b, 0) : "–"}</td>`).join("")}<td class="tt score">${r.total}</td><td class="xx">${r.x}</td></tr>${showEnds ? `<tr class="er"><td></td><td colspan="${r.segs.length + 3}">${endStrip(c.ends, c.of, `${c.name} ${Math.min(c.ends.length, c.of)}/${c.of}`)}</td></tr>` : ""}`; }).join("")}</tbody></table></section>`;
   }).join("")}</div>`; }
   else $("board").innerHTML = names.length ? `<div class="grid">${names.map((g) => {
-    const rows = rank(groups[g]);
+    const rows = rankT(groups[g], g, t);
     return `<section class="div"><h2>${esc(g)}</h2><table><thead><tr><th>#</th><th>Archer</th><th class="r">Score</th><th class="r">X</th><th class="r">Last</th><th class="r">Ends</th></tr></thead><tbody>${rows.map((r) =>
       `<tr><td><span class="place ${r.place <= 3 && r.total > 0 ? "p" + r.place : ""}">${r.place}</span></td><td><span class="name">${esc(r.name)}</span>${r.tie ? `<span class="tie">tied</span>` : ""}${r.bale || r.verified ? `<div class="meta">${r.bale ? `Bale ${esc(r.bale)}${esc(r.pos || "")}` : ""}${r.verified ? `${r.bale ? " · " : ""}✓ Submitted` : ""}</div>` : ""}</td><td class="r score">${r.total}</td><td class="r">${r.x}</td><td class="r last">${Array.isArray(r.ends) && r.ends.length ? r.ends[r.ends.length - 1] : "–"}</td><td class="r">${r.ends_shot}/${t.ends}</td></tr>${showEnds && Array.isArray(r.ends) && r.ends.length ? `<tr class="er"><td></td><td colspan="5">${endStrip(r.ends, t.ends, "")}</td></tr>` : ""}`).join("")}</tbody></table></section>`;
   }).join("")}</div>` : `<div class="msg">No archers yet.</div>`;
@@ -540,6 +540,14 @@ function draw(d) {
   $("updated").textContent = d.updated_at ? `Last score ${new Date(d.updated_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "";
 }
 
+// The Trifecta: archers level on total for 1st stay tied until their shoot-off is over, then it sets their places (the app's tTopTie). Not the money class.
+function rankT(list, g, t) {
+  const s = rank(list), n = MULTI[t.round] && !/money/i.test(g) && s.length && s[0].total > 0 ? s.filter((r) => r.total === s[0].total).length : 0; if (n < 2) return s;
+  const p = (LASTPO.find((r) => r.grp === g) || {}).data, N = p && p.so ? p.seeds.length : 0, ms = N ? p.m.map((_, k) => poMatch(p, k)) : [], over = N === n && ms.every((m) => m.w != null);
+  const at = (r) => { const i = p.seeds.findIndex((x) => (x.id && r.id ? x.id === r.id : x.name === r.name)); if (i < 0) return 0; const k = ms.findIndex((m) => m.lose === i); return k < 0 ? 1 : N - k; };
+  const top = s.slice(0, n), ok = over && top.every((r) => at(r) > 0);
+  return [...top.map((r) => ({ ...r, place: ok ? at(r) : 1, tie: !ok })).sort((a, b) => a.place - b.place), ...s.slice(n)];
+}
 // Shoot-up playoffs (the director scores them in the app; migration 20261219000023). Same rules as the app's poMatch.
 const poV = (p, k) => { const a = (p.vals || []).find((v) => v.k === k); return a ? +a.v || 0 : 0; };
 const poTot = (p, arr) => ({ s: (arr || []).reduce((s, k) => s + poV(p, k), 0) });
@@ -553,6 +561,8 @@ function poMatch(p, k) {
   if (m.wo) return fin(m.wo);
   if (ea.length < R || eb.length < R) { st.phase = "reg"; return st; }
   const A0 = poTot(p, ea.slice(0, R)).s, B0 = poTot(p, eb.slice(0, R)).s; if (A0 !== B0) return fin(A0 > B0 ? "a" : "b");
+  if (p.tie === "ends" && per > 0) for (let i = R; ; i += per) { if (ea.length < i + per || eb.length < i + per) { st.phase = "extra"; return st; } // full ends until someone wins
+    const A1 = poTot(p, ea.slice(i, i + per)).s, B1 = poTot(p, eb.slice(i, i + per)).s; if (A1 !== B1) { st.how = i === R ? "extra end" : `extra end ${(i - R) / per + 1}`; return fin(A1 > B1 ? "a" : "b"); } }
   if (X) { if (ea.length < R + X || eb.length < R + X) { st.phase = "extra"; return st; }
     const A1 = poTot(p, ea.slice(R, R + X)).s, B1 = poTot(p, eb.slice(R, R + X)).s; if (A1 !== B1) { st.how = "extra end"; return fin(A1 > B1 ? "a" : "b"); } }
   if (m.ta == null || m.tb == null) { st.phase = "one"; return st; }
@@ -569,7 +579,7 @@ function drawPO(list) {
     const pl = []; ms.forEach((s, k) => { if (s.lose != null) pl.push([n - k, s.lose]); }); const f = ms[ms.length - 1]; if (f && f.w != null) pl.push([1, f.w]); pl.sort((x, y) => x[0] - y[0]);
     const nm = (s, side) => { const i = side === "a" ? s.a : s.b; if (i == null) return `<span class="nm tbd">Winner of match ${s.k}</span><span></span>`;
       const won = s.w === i; return `<span class="nm ${won ? "win" : ""}">${won ? "✓ " : ""}${esc(p.seeds[i].name)}<s>#${i + 1}</s></span><span class="sc ${won ? "win" : ""}">${(side === "a" ? s.na : s.nb) ? (side === "a" ? s.A : s.B).s : "–"}</span>`; };
-    return `<section><h2>${esc(r.grp)} · Shoot-up<small>Top ${n} · ${p.ends} end${p.ends === 1 ? "" : "s"} of ${p.per}</small></h2>
+    return `<section><h2>${esc(r.grp)} · ${p.so ? "Shoot-off for 1st" : "Shoot-up"}<small>${p.so ? "" : `Top ${n} · `}${p.ends} end${p.ends === 1 ? "" : "s"} of ${p.per}</small></h2>
       ${!cur && pl.length === n ? `<div class="pl">${pl.map(([pc, i]) => `<span>${pc <= 3 ? `<b>${poOrd(pc)}</b>` : poOrd(pc)} ${esc(p.seeds[i].name)}</span>`).join("")}</div>` : ""}
       ${ms.slice().reverse().map((s) => `<div class="m ${cur && cur.k === s.k ? "now" : ""}"><span class="lb">${s.k === n - 2 ? "🏆 Final" : "Match " + (s.k + 1)}${cur && cur.k === s.k ? "<i>Shooting now</i>" : s.how ? `<i>${esc(s.how)}</i>` : ""}</span>${nm(s, "a")}${nm(s, "b")}</div>`).join("")}</section>`;
   }).join("");
@@ -806,7 +816,7 @@ function camMini(withMatch = true, top = 8) {
       <div class="vs"><span>${nm(s.a)} <small style="opacity:.6">#${s.a + 1}</small></span><b>${la ? s.A.s : "–"}</b><span>${nm(s.b)} <small style="opacity:.6">#${s.b + 1}</small></span><b>${lb ? s.B.s : "–"}</b></div>`; }
   if (!LAST || !LAST.archers || !LAST.archers.length) return `<div class="mt">${esc(LAST && LAST.tournament ? LAST.tournament.name : "Live scores")}</div><div class="ms">Scores show here once archers start.</div>`;
   const groups = {}; LAST.archers.forEach((a) => (groups[group(a)] = groups[group(a)] || []).push(a));
-  const names = Object.keys(groups).sort(), gi = Math.floor(Date.now() / 9000) % names.length, g = names[gi], rows = rank(groups[g]).slice(0, top);
+  const names = Object.keys(groups).sort(), gi = Math.floor(Date.now() / 9000) % names.length, g = names[gi], rows = rankT(groups[g], g, LAST.tournament).slice(0, top);
   return `<div class="mt">${esc(g)}</div><div class="ms">${esc(LAST.tournament.name)}${names.length > 1 ? ` · ${gi + 1} of ${names.length}` : ""}</div>
     ${rows.map((r) => `<div class="mrow"><b>${r.place}</b><span>${esc(r.name)}</span><b>${r.total}</b><span class="x">${r.x}X</span></div>`).join("")}`;
 }
